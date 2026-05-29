@@ -1,0 +1,11 @@
+task_id,priority,patient_id,patient,owner,due_date,status,task_type,description
+T-2001,Critical,P-1001,Amelia Grant,Maya Chen,2026-05-28,Open,Delayed referral,Follow up delayed cardiology referral and document response
+T-2002,High,P-1003,Linda Moretti,Intake team,2026-05-29,Open,Coordinator assignment,Assign a care coordinator following completed assessment
+T-2003,High,P-1006,Peter Lawson,Intake team,2026-05-28,Open,Coordinator assignment,Assign coordinator and verify referral package completeness
+T-2004,Medium,P-1002,Robert Singh,Jonah Patel,2026-05-30,In progress,Home care,Confirm home care eligibility and weekend nursing coverage
+T-2005,Medium,P-1004,Daniel Walker,Sofia Ahmed,2026-05-31,Open,Virtual care,Send virtual appointment preparation and access instructions
+T-2006,Critical,P-1012,Victor Almeida,Maya Chen,2026-05-28,Open,Delayed referral,Escalate overdue specialist response through intake pathway
+T-2007,Medium,P-1007,Grace Ibrahim,Maya Chen,2026-06-01,In progress,Social support,Connect family to transportation and caregiver support options
+T-2008,Low,P-1009,Eleanor Hart,Sofia Ahmed,2026-06-05,Not started,Palliative support,Review monthly support plan and confirm primary contact
+T-2009,High,P-1010,Martin Osei,Jonah Patel,2026-05-29,Open,Eligibility,Confirm virtual hospital eligibility requirements
+T-2010,Medium,P-1011,Sarah McLeod,Avery Thompson,2026-06-02,In progress,Home care,Track home care intake outcome and update next action

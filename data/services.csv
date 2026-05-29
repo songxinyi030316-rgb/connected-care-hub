@@ -1,0 +1,8 @@
+service,service_type,eligibility,referral_requirement,contact_pathway,availability_status
+Heart failure clinic,Specialty clinic,Advanced care patients with confirmed referral and intake package,PCP or specialist referral required,Central cardiology intake queue,Limited capacity
+Virtual hospital,Virtual care,Patients suitable for remote monitoring and escalation support,Eligibility review required,Virtual care operations desk,Available
+Home care,Community care,Patients requiring in-home nursing personal support or therapy,Referral package and consent required,Ontario Health atHome coordination pathway,Available
+Palliative support,Palliative care,Patients requiring symptom support goals-of-care planning or caregiver support,Clinician referral or coordinator request,Palliative navigation line,Available
+Mental health support,Community support,Patients or caregivers needing counselling coping support or crisis navigation,Self-referral or coordinator referral accepted,Regional mental health access line,Limited capacity
+Social support,Community support,Patients with financial food housing caregiver or isolation needs,Coordinator referral recommended,Community services directory,Available
+Transportation support,Community support,Patients with travel barriers to appointments or treatments,Coordinator request and eligibility confirmation,Community transportation partners,Waitlist

@@ -1,0 +1,1654 @@
+from __future__ import annotations
+
+import base64
+from html import escape
+from pathlib import Path
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+from components import (
+    badge,
+    content_card,
+    display_date,
+    html,
+    metric_card,
+    privacy_panel,
+    render_timeline,
+    risk_kind,
+    section_header,
+    segment_kind,
+    short_date,
+    status_kind,
+)
+from data import USERS, load_data
+from styles import inject_css
+
+
+APP_TITLE = "Connected Care Hub"
+APP_SUBTITLE = "A coordination layer for advanced and palliative care navigation"
+DASHBOARD_HERO_PATH = Path(__file__).parent / "assets" / "hero" / "connected_care_hero.png"
+LOGIN_HERO_PATH = Path(__file__).parent / "assets" / "hero" / "login.png"
+HEALTHCARE_LOGIN_HERO_PATH = Path(__file__).parent / "assets" / "hero" / "healthcare_login.png"
+PATIENT_LOGIN_HERO_PATH = Path(__file__).parent / "assets" / "hero" / "patientlogin.png"
+PATIENT_DASHBOARD_HERO_PATH = Path(__file__).parent / "assets" / "hero" / "patientdashboard.png"
+
+ROLE_PAGES = {
+    "Patient / Caregiver": [
+        "My Care Journey",
+        "My Appointments",
+        "My Referrals",
+        "My Care Team",
+        "Services & Navigation",
+        "Contact my Coordinator",
+    ],
+    "Care Coordinator": [
+        "Overview Dashboard",
+        "Patient Registry",
+        "Patient Detail Page",
+        "Coordination Tasks",
+        "Service Navigation",
+        "AI Coordination Assistant",
+    ],
+    "Clinician / Specialist": [
+        "Patient Registry",
+        "Patient Detail Page",
+        "Patient Journey Timeline",
+        "Referral Status",
+        "Care Plan Snapshot",
+    ],
+    "Community Provider": [
+        "Assigned Patients",
+        "Service Navigation",
+        "Referral Updates",
+        "Patient Journey Snapshot",
+    ],
+    "System Admin": [
+        "Full Overview Dashboard",
+        "Population Segmentation",
+        "Interoperability / Privacy",
+        "Audit Log",
+        "System Configuration",
+    ],
+}
+
+WORKFORCE_ROLES = [
+    "Care Coordinator",
+    "Clinician / Specialist",
+    "Community Provider",
+    "System Admin",
+]
+
+
+st.set_page_config(page_title=APP_TITLE, layout="wide", initial_sidebar_state="expanded")
+inject_css()
+
+
+@st.cache_data
+def cached_data() -> dict[str, pd.DataFrame]:
+    return load_data()
+
+
+def init_state() -> None:
+    defaults = {
+        "authenticated": False,
+        "user": None,
+        "entry_mode": "landing",
+        "updates": [],
+        "selected_patient_id": None,
+        "nav_page": None,
+        "pending_nav_page": None,
+    }
+    for key, value in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = value
+    if "patients_state" not in st.session_state:
+        st.session_state.patients_state = cached_data()["patients"].copy()
+    elif "coordination_id" not in st.session_state.patients_state.columns:
+        st.session_state.patients_state = cached_data()["patients"].copy()
+    if "tasks_state" not in st.session_state:
+        st.session_state.tasks_state = cached_data()["tasks"].copy()
+    elif "coordination_id" not in st.session_state.tasks_state.columns:
+        st.session_state.tasks_state = cached_data()["tasks"].copy()
+    if "audit_logs_state" not in st.session_state:
+        st.session_state.audit_logs_state = cached_data()["audit_logs"].copy()
+    elif "coordination_id" not in st.session_state.audit_logs_state.columns:
+        st.session_state.audit_logs_state = cached_data()["audit_logs"].copy()
+
+
+init_state()
+DATA = cached_data()
+
+
+def image_data_uri(path: Path) -> str:
+    if not path.exists():
+        return ""
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+def demo_credentials(mode: str) -> str:
+    roles = ["Patient / Caregiver"] if mode == "patient" else WORKFORCE_ROLES
+    lines = [f"{u['role']}: {u['email']} / demo123" for u in USERS if u["role"] in roles]
+    return "<br>".join(escape(line) for line in lines)
+
+
+def landing_page() -> None:
+    src = image_data_uri(LOGIN_HERO_PATH)
+    image = f'<img src="{src}" alt="Connected Care Hub access portals">' if src else ""
+    html(
+        f"""
+        <div class="landing-wrap">
+            <div class="login-hero-image">
+                {image}
+            </div>
+            <div class="portal-section-heading">
+                <h2>Choose Your Access Portal</h2>
+                <p>Select the portal that matches your role.</p>
+            </div>
+        </div>
+        """
+    )
+    left, right = st.columns(2, gap="large")
+    with left:
+        html(
+            """
+            <div class="portal-card">
+                <div class="portal-icon patient-icon" aria-hidden="true">
+                    <span>PF</span>
+                </div>
+                <h2>Patient & Caregiver Portal</h2>
+                <p>For patients, family members, and caregivers.</p>
+                <ul class="portal-features">
+                    <li>View care journey</li>
+                    <li>View appointments</li>
+                    <li>Track referrals</li>
+                    <li>Contact coordinator</li>
+                    <li>Find services</li>
+                </ul>
+            </div>
+            """
+        )
+        if st.button("Access Patient Portal", type="primary", width="stretch"):
+            st.session_state.entry_mode = "patient"
+            st.rerun()
+    with right:
+        html(
+            """
+            <div class="portal-card">
+                <div class="portal-icon workforce-icon" aria-hidden="true">
+                    <span>HC</span>
+                </div>
+                <h2>Healthcare Workforce Portal</h2>
+                <p>For care coordinators, clinicians, specialists, community providers, and system administrators.</p>
+                <ul class="portal-features">
+                    <li>Care coordination</li>
+                    <li>Population management</li>
+                    <li>Referral tracking</li>
+                    <li>Accountability</li>
+                    <li>Service navigation</li>
+                </ul>
+            </div>
+            """
+        )
+        if st.button("Access Workforce Portal", width="stretch"):
+            st.session_state.entry_mode = "workforce"
+            st.rerun()
+
+
+def sign_in(email: str, password: str, role: str) -> None:
+    users = DATA["users"]
+    match = users[
+        (users["email"].str.lower() == email.lower())
+        & (users["password"] == password)
+        & (users["role"] == role)
+    ]
+    if match.empty:
+        st.error("Demo sign-in failed. Check the email, password, and selected portal.")
+        return
+    st.session_state.authenticated = True
+    st.session_state.user = match.iloc[0].to_dict()
+    st.session_state.nav_page = ROLE_PAGES[role][0]
+    st.rerun()
+
+
+def portal_login(mode: str) -> None:
+    is_patient = mode == "patient"
+    title = "Patient & Caregiver Portal" if is_patient else "Healthcare Workforce Portal"
+    subtitle = (
+        "A simple place to follow your care journey and contact your coordinator."
+        if is_patient
+        else "Southlake internal coordination, accountability, and navigation workspace."
+    )
+    default_email = "patient.demo@connectedcare.ca" if is_patient else "maya.chen@connectedcare.ca"
+    default_role = "Patient / Caregiver"
+    hero_path = PATIENT_LOGIN_HERO_PATH if is_patient else HEALTHCARE_LOGIN_HERO_PATH
+    html('<div class="login-page-frame">')
+    left, right = st.columns([1.05, 0.95], gap="large", vertical_alignment="center")
+    with left:
+        st.image(str(hero_path), width="stretch")
+    with right:
+        html(
+            f"""
+            <div class="login-card-top">
+                <div class="eyebrow">{'Patient access' if is_patient else 'Workforce access'}</div>
+                <h1>{escape(title)}</h1>
+                <p>{escape(subtitle)}</p>
+            </div>
+            """
+        )
+        with st.form(f"{mode}_login_form"):
+            email = st.text_input("Email", value=default_email)
+            password = st.text_input("Password", type="password", value="demo123")
+            if is_patient:
+                role = default_role
+                st.text_input("Portal type", value=role, disabled=True)
+            else:
+                role = st.selectbox("Workforce role", WORKFORCE_ROLES)
+            submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
+        if submitted:
+            sign_in(email, password, role)
+        with st.expander("View Demo Accounts"):
+            st.html(f'<p class="helper">{demo_credentials(mode)}</p>')
+        if st.button("Back to portal selection", width="stretch"):
+            st.session_state.entry_mode = "landing"
+            st.rerun()
+    html("</div>")
+
+
+def auth_gate() -> None:
+    if st.session_state.entry_mode == "patient":
+        portal_login("patient")
+    elif st.session_state.entry_mode == "workforce":
+        portal_login("workforce")
+    else:
+        landing_page()
+
+
+def visible_patients() -> pd.DataFrame:
+    patients = st.session_state.patients_state.copy()
+    user = st.session_state.user
+    role = user["role"]
+    if role == "Patient / Caregiver":
+        return patients[patients["patient_id"] == user["patient_id"]]
+    if role == "Care Coordinator":
+        return patients[
+            (patients["assigned_coordinator"] == user["coordinator"])
+            | (patients["assigned_coordinator"] == "Unassigned")
+        ]
+    if role == "Community Provider":
+        return patients[
+            patients["assigned_organizations"].str.contains(user["site"], case=False, na=False)
+            & patients["consent_flags"].ne("Consent pending")
+        ]
+    if role == "Clinician / Specialist":
+        return patients[
+            patients["assigned_organizations"].str.contains(user["site"], case=False, na=False)
+            & patients["consent_flags"].isin(["Consent confirmed", "Limited consent"])
+        ]
+    return patients
+
+
+def user_organization() -> str:
+    return str(st.session_state.user.get("site", "Southlake IDIS")).title()
+
+
+def can_view_full_identity(patient: pd.Series) -> bool:
+    user = st.session_state.user
+    role = user["role"]
+    if role == "Patient / Caregiver":
+        return patient["patient_id"] == user.get("patient_id")
+    if role == "Care Coordinator":
+        return patient["assigned_coordinator"] == user.get("coordinator") and patient["consent_flags"] == "Consent confirmed"
+    return False
+
+
+def patient_display_label(patient: pd.Series, include_name_if_allowed: bool = False) -> str:
+    if include_name_if_allowed and can_view_full_identity(patient):
+        return f"{patient['coordination_id']} - {patient['full_name']}"
+    return str(patient["coordination_id"])
+
+
+def task_patient_label(row: pd.Series) -> str:
+    return str(row.get("coordination_id") or row.get("patient_id"))
+
+
+def audit_user_label(user: dict) -> str:
+    if user["role"] == "Patient / Caregiver":
+        return "Patient portal user"
+    return user["name"]
+
+
+def log_access(action: str, patient: pd.Series | None, data_category: str, purpose: str) -> None:
+    user = st.session_state.user
+    new_row = {
+        "timestamp": pd.Timestamp.now().floor("min"),
+        "user": audit_user_label(user),
+        "role": user["role"],
+        "organization": user_organization(),
+        "action": action,
+        "coordination_id": patient["coordination_id"] if patient is not None else "Aggregated",
+        "data_category_accessed": data_category,
+        "purpose": purpose,
+    }
+    st.session_state.audit_logs_state = pd.concat(
+        [st.session_state.audit_logs_state, pd.DataFrame([new_row])],
+        ignore_index=True,
+    )
+
+
+def minimum_necessary_note() -> None:
+    if st.session_state.user["role"] != "Patient / Caregiver":
+        st.caption("Identity protected. Displaying coordination IDs by default.")
+
+
+def sign_out() -> None:
+    st.session_state.authenticated = False
+    st.session_state.user = None
+    st.session_state.entry_mode = "landing"
+    st.session_state.nav_page = None
+    st.session_state.pending_nav_page = None
+
+
+def role_shell() -> str:
+    user = st.session_state.user
+    options = ROLE_PAGES[user["role"]]
+    if st.session_state.pending_nav_page in options:
+        st.session_state.nav_page = st.session_state.pending_nav_page
+        st.session_state.pending_nav_page = None
+    if st.session_state.nav_page not in options:
+        st.session_state.nav_page = options[0]
+    with st.sidebar:
+        st.markdown("### Connected Care Hub")
+        st.caption(f"{user['name']} | {user['role']}")
+        st.radio("Navigation", options, key="nav_page")
+        st.divider()
+        st.button("Sign out", width="stretch", on_click=sign_out)
+        st.caption("Prototype data only. No real patient data.")
+    return st.session_state.nav_page
+
+
+def dashboard_hero() -> None:
+    src = image_data_uri(DASHBOARD_HERO_PATH)
+    img = f'<img src="{src}" alt="Connected care coordination">' if src else ""
+    html(
+        f"""
+        <div class="hero-banner">
+            {img}
+            <div class="hero-overlay">
+                <div class="hero-copy">
+                    <div class="eyebrow">Southlake IDIS Sprint 2</div>
+                    <h1>Care coordination that makes the next step visible.</h1>
+                    <p>A secure layer for population segmentation, referral tracking, accountability, and care navigation across existing systems.</p>
+                </div>
+            </div>
+        </div>
+        """
+    )
+
+
+def alert_card(title: str, value: int, helper: str, icon: str) -> None:
+    html(
+        f"""
+        <div class="alert-card">
+            <div class="alert-icon">{escape(icon)}</div>
+            <div>
+                <div class="alert-title">{escape(title)}</div>
+                <div class="alert-value">{value}</div>
+                <div class="alert-helper">{escape(helper)}</div>
+            </div>
+        </div>
+        """
+    )
+
+
+def insight_card(title: str, value: int, helper: str) -> None:
+    html(
+        f"""
+        <div class="insight-card">
+            <div class="insight-value">{value}</div>
+            <div class="insight-title">{escape(title)}</div>
+            <div class="insight-helper">{escape(helper)}</div>
+        </div>
+        """
+    )
+
+
+def donut_chart(patients: pd.DataFrame) -> None:
+    counts = patients["segment"].value_counts().rename_axis("Segment").reset_index(name="Patients")
+    colors = ["#005C83", "#15847D", "#62B6CB", "#93D5CA"]
+    chart = (
+        alt.Chart(counts)
+        .mark_arc(innerRadius=70, outerRadius=118, cornerRadius=4)
+        .encode(
+            theta=alt.Theta("Patients:Q"),
+            color=alt.Color("Segment:N", scale=alt.Scale(range=colors), legend=alt.Legend(orient="bottom")),
+            tooltip=["Segment:N", "Patients:Q"],
+        )
+        .properties(height=310)
+    )
+    st.altair_chart(chart, use_container_width=True)
+
+
+def population_distribution(patients: pd.DataFrame) -> None:
+    rows = []
+    total = len(patients)
+    for segment in ["3A", "3AB", "3AC", "Palliative"]:
+        count = int((patients["segment"] == segment).sum())
+        pct = int(round(count / total * 100)) if total else 0
+        rows.append(
+            f"""
+            <div class="distribution-row">
+                <div class="distribution-label"><strong>{escape(segment)}</strong><span>{count} patients</span></div>
+                <div class="distribution-track"><div class="distribution-fill" style="width:{pct}%"></div></div>
+                <div class="distribution-percent">{pct}%</div>
+            </div>
+            """
+        )
+    html(f'<div class="content-card"><h3>Population distribution</h3>{"".join(rows)}</div>')
+
+
+def pathway_health() -> None:
+    rows = [
+        ("Referral intake", 72, "2 delayed responses"),
+        ("Assessment", 86, "Strong throughput"),
+        ("Coordinator assignment", 68, "2 patients unassigned"),
+        ("Specialist review", 54, "Primary bottleneck"),
+        ("Home care activation", 78, "Coverage follow-up pending"),
+    ]
+    html_rows = []
+    for label, value, note in rows:
+        kind = "pathway-good" if value >= 80 else "pathway-watch" if value >= 65 else "pathway-risk"
+        html_rows.append(
+            f"""
+            <div class="pathway-row">
+                <div class="pathway-top"><strong>{escape(label)}</strong><span>{value}%</span></div>
+                <div class="pathway-track"><div class="pathway-fill {kind}" style="width:{value}%"></div></div>
+                <div class="pathway-note">{escape(note)}</div>
+            </div>
+            """
+        )
+    html(f'<div class="content-card pathway-card">{"".join(html_rows)}</div>')
+
+
+def overview_dashboard(admin: bool = False) -> None:
+    patients = st.session_state.patients_state
+    tasks = st.session_state.tasks_state
+    dashboard_hero()
+
+    st.markdown("### Today's Coordination Priorities")
+    critical_referrals = patients[patients["referral_status"].eq("Delayed")]
+    missing = patients[patients["assigned_coordinator"].eq("Unassigned")]
+    escalation = patients[patients["risk_level"].isin(["Critical", "High"]) & patients["current_status"].str.contains("overdue|delayed|needed", case=False)]
+    a, b, c = st.columns(3)
+    with a:
+        alert_card("Critical referrals", len(critical_referrals), "Require intake escalation today", "!")
+    with b:
+        alert_card("Missing coordinators", len(missing), "Need accountable owner assignment", "+")
+    with c:
+        alert_card("Escalations required", len(escalation), "High-priority coordination signals", "^")
+
+    st.markdown("### Population Health Overview")
+    pop_left, pop_right = st.columns([0.92, 1.08], gap="large")
+    with pop_left:
+        donut_chart(patients)
+    with pop_right:
+        population_distribution(patients)
+
+    st.markdown("### Care Journey Insights")
+    insight_cols = st.columns(4)
+    insights = [
+        ("Waiting >14 days", int((patients["last_interaction"] < pd.Timestamp("2026-05-14")).sum()), "Follow-up review needed"),
+        ("Referrals without response", len(critical_referrals), "Specialist intake signal"),
+        ("Missing next action", int(patients["next_action"].isna().sum()), "Coordination clarity"),
+        ("No assigned coordinator", len(missing), "Accountability gap"),
+    ]
+    for col, item in zip(insight_cols, insights):
+        with col:
+            insight_card(*item)
+
+    st.markdown("### Recent Activity Feed")
+    recent = st.session_state.audit_logs_state.sort_values("timestamp", ascending=False).head(5)
+    feed = []
+    for _, row in recent.iterrows():
+        patient = "" if row["coordination_id"] == "Aggregated" else f" for {escape(row['coordination_id'])}"
+        feed.append(
+            f'<div class="activity-item"><strong>{escape(row["user"])}</strong> {escape(row["action"].lower())}{patient}<br><span class="muted">{short_date(row["timestamp"])} | {escape(row["data_category_accessed"])}</span></div>'
+        )
+    html(f'<div class="content-card">{"".join(feed)}</div>')
+
+    st.markdown("### Care Pathway Health")
+    pathway_health()
+
+
+def style_registry(df: pd.DataFrame):
+    def color_cell(value: str, column: str) -> str:
+        if column == "Segment":
+            return "background-color: #eaf5fb; color: #1f6383; font-weight: 700;"
+        if column == "Risk":
+            return {
+                "Low": "background-color: #eaf6f1; color: #26735f; font-weight: 700;",
+                "Medium": "background-color: #fff6df; color: #956313; font-weight: 700;",
+                "High": "background-color: #fbeded; color: #a13838; font-weight: 700;",
+                "Critical": "background-color: #fbeded; color: #a13838; font-weight: 800;",
+            }.get(str(value), "")
+        if column == "Status":
+            return "background-color: #eef3f5; color: #526977; font-weight: 700;"
+        return ""
+
+    def apply(row: pd.Series) -> list[str]:
+        return [color_cell(row[col], col) for col in row.index]
+
+    return df.style.apply(apply, axis=1)
+
+
+def registry_page() -> None:
+    role = st.session_state.user["role"]
+    patients = visible_patients().reset_index(drop=True)
+    section_header(
+        "Patient Registry",
+        "Search and filter the coordination registry. Select a row to open the patient detail view.",
+    )
+    minimum_necessary_note()
+    search = st.text_input("Search by coordination ID or coordinator", placeholder="Search coordination ID, coordinator, or next action")
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        segments = st.multiselect("Segment", sorted(patients["segment"].unique()), default=sorted(patients["segment"].unique()))
+    with c2:
+        risks = st.multiselect("Risk", ["Critical", "High", "Medium", "Low"], default=["Critical", "High", "Medium", "Low"])
+    with c3:
+        coordinators = st.multiselect("Coordinator", sorted(patients["assigned_coordinator"].unique()), default=sorted(patients["assigned_coordinator"].unique()))
+    with c4:
+        statuses = st.multiselect("Status", sorted(patients["referral_status"].unique()), default=sorted(patients["referral_status"].unique()))
+
+    filtered = patients[
+        patients["segment"].isin(segments)
+        & patients["risk_level"].isin(risks)
+        & patients["assigned_coordinator"].isin(coordinators)
+        & patients["referral_status"].isin(statuses)
+    ].copy()
+    if search:
+        text = search.lower()
+        mask = (
+            filtered["coordination_id"].str.lower().str.contains(text)
+            | filtered["assigned_coordinator"].str.lower().str.contains(text)
+            | filtered["next_action"].str.lower().str.contains(text)
+        )
+        if role == "Patient / Caregiver":
+            mask = mask | filtered["full_name"].str.lower().str.contains(text)
+        filtered = filtered[mask]
+
+    registry_columns = {
+        "Patient / Caregiver": [
+            "patient_id",
+            "coordination_id",
+            "segment",
+            "risk_level",
+            "assigned_coordinator",
+            "current_care_stage",
+            "next_action",
+            "referral_status",
+            "consent_flags",
+        ],
+        "Care Coordinator": [
+            "patient_id",
+            "coordination_id",
+            "segment",
+            "risk_level",
+            "assigned_coordinator",
+            "current_care_stage",
+            "next_action",
+            "referral_status",
+            "consent_flags",
+        ],
+        "Clinician / Specialist": [
+            "patient_id",
+            "coordination_id",
+            "segment",
+            "referral_status",
+            "current_care_stage",
+            "current_status",
+            "assigned_coordinator",
+            "consent_flags",
+        ],
+        "Community Provider": [
+            "patient_id",
+            "coordination_id",
+            "service_need",
+            "current_status",
+            "assigned_coordinator",
+            "next_action",
+            "referral_status",
+            "consent_flags",
+        ],
+        "System Admin": [
+            "patient_id",
+            "coordination_id",
+            "segment",
+            "risk_level",
+            "referral_status",
+            "assigned_coordinator",
+            "consent_flags",
+        ],
+    }
+    table = filtered[registry_columns.get(role, registry_columns["Care Coordinator"])].rename(
+        columns={
+            "coordination_id": "Coordination ID",
+            "segment": "Segment",
+            "risk_level": "Risk",
+            "assigned_coordinator": "Coordinator",
+            "current_care_stage": "Current Stage",
+            "current_status": "Service / Coordination Status",
+            "service_need": "Service Need",
+            "next_action": "Next Action",
+            "referral_status": "Status",
+            "consent_flags": "Consent",
+        }
+    )
+    if role == "Patient / Caregiver":
+        table.insert(1, "Name", filtered["full_name"].values)
+    st.caption(f"{len(table)} patients visible for {role}.")
+    event = st.dataframe(
+        style_registry(table.drop(columns=["patient_id"])),
+        width="stretch",
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="registry_table",
+    )
+    if event.selection.rows:
+        selected_idx = event.selection.rows[0]
+        st.session_state.selected_patient_id = table.iloc[selected_idx]["patient_id"]
+        target = "Patient Detail Page" if "Patient Detail Page" in ROLE_PAGES[st.session_state.user["role"]] else st.session_state.nav_page
+        st.session_state.pending_nav_page = target
+        st.rerun()
+
+
+def patient_selector() -> pd.Series:
+    patients = visible_patients().reset_index(drop=True)
+    selected = st.session_state.get("selected_patient_id")
+    if selected not in patients["patient_id"].tolist():
+        selected = patients.iloc[0]["patient_id"]
+        st.session_state.selected_patient_id = selected
+    default_index = patients["patient_id"].tolist().index(selected)
+    labels = [patient_display_label(row, include_name_if_allowed=False) for _, row in patients.iterrows()]
+    label = st.selectbox("Select coordination record", labels, index=default_index)
+    patient = patients.iloc[labels.index(label)]
+    st.session_state.selected_patient_id = patient["patient_id"]
+    return patient
+
+
+def patient_detail_page() -> None:
+    patient = patient_selector()
+    patient_id = patient["patient_id"]
+    identity_allowed = can_view_full_identity(patient)
+    identity_text = patient["full_name"] if identity_allowed else "Name hidden due to role-based access"
+    log_access(
+        "viewed coordination profile",
+        patient,
+        "Minimum necessary coordination profile",
+        "Care coordination review",
+    )
+    html(
+        f"""
+        <div class="patient-header">
+            <h2>{escape(patient['coordination_id'])}</h2>
+            <div>
+                {badge(patient['segment'], segment_kind(patient['segment']))}
+                {badge(patient['risk_level'] + ' risk', risk_kind(patient['risk_level']))}
+                {badge(patient['referral_status'], status_kind(patient['referral_status']))}
+                {badge(patient['consent_flags'], status_kind(patient['consent_flags']))}
+            </div>
+            <p><strong>Identity:</strong> {escape(identity_text)}</p>
+            <p><strong>Assigned coordinator:</strong> {escape(patient['assigned_coordinator'])}</p>
+        </div>
+        """
+    )
+
+    st.markdown("### Coordinator Summary")
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        metric_card("Coordinator", patient["assigned_coordinator"], "Accountable owner")
+    with c2:
+        if identity_allowed or st.session_state.user["role"] == "Patient / Caregiver":
+            metric_card("Primary Contact", patient["primary_contact"], patient["primary_phone"])
+        else:
+            metric_card("Identity Access", "Protected", "Contact through assigned coordinator")
+    with c3:
+        metric_card("Service Need", patient["service_need"], patient["community_zone"])
+    with c4:
+        metric_card("Current Stage", patient["current_care_stage"], patient["current_status"])
+
+    team = DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id].copy()
+    tasks = st.session_state.tasks_state[st.session_state.tasks_state["patient_id"] == patient_id].copy()
+    referrals = DATA["referrals"][DATA["referrals"]["patient_id"] == patient_id].copy()
+    interactions = DATA["timeline"][DATA["timeline"]["patient_id"] == patient_id].sort_values("event_date", ascending=False).head(3)
+
+    left, right = st.columns([1.15, 0.85], gap="large")
+    with left:
+        st.markdown("### Care Team")
+        if not identity_allowed and st.session_state.user["role"] != "Patient / Caregiver":
+            team["name"] = team["role"].where(team["role"].ne("Primary caregiver"), "Caregiver contact protected")
+            team["contact"] = team["contact"].where(team["organization"].ne("Family"), "Protected")
+        st.dataframe(team[["name", "role", "organization", "contact"]], width="stretch", hide_index=True)
+        st.markdown("### Journey Timeline")
+        render_timeline(DATA["timeline"][DATA["timeline"]["patient_id"] == patient_id])
+        st.markdown("### Coordination Gaps")
+        content_card("Missing information", escape(patient["missing_information"]), badge("Coordination gap", "amber"))
+    with right:
+        st.markdown("### Care Plan Snapshot")
+        content_card("Coordination-relevant summary", escape(patient["care_plan_snapshot"]), badge("Not full medical record", "blue"))
+        st.markdown("### Referral Status")
+        if not referrals.empty:
+            referrals["submitted_date"] = referrals["submitted_date"].dt.strftime("%Y-%m-%d")
+        st.dataframe(referrals[["service", "submitted_date", "status", "owner", "next_step"]], width="stretch", hide_index=True)
+        st.markdown("### Active Tasks")
+        if not tasks.empty:
+            tasks["due_date"] = tasks["due_date"].dt.strftime("%Y-%m-%d")
+        st.dataframe(tasks[["priority", "task_type", "owner", "due_date", "status", "next_step"]], width="stretch", hide_index=True)
+        st.markdown("### Recent Interactions")
+        for _, event_row in interactions.iterrows():
+            st.write(f"{short_date(event_row['event_date'])}: {event_row['event_title']} ({event_row['source_system']})")
+
+
+def task_action(task_id: str, action: str) -> None:
+    idx = st.session_state.tasks_state["task_id"] == task_id
+    row = st.session_state.tasks_state.loc[idx].iloc[0]
+    patient_match = st.session_state.patients_state[st.session_state.patients_state["patient_id"] == row["patient_id"]]
+    patient = patient_match.iloc[0] if not patient_match.empty else None
+    if action == "Mark complete":
+        st.session_state.tasks_state.loc[idx, "status"] = "Completed"
+    elif action == "Reassign to me":
+        st.session_state.tasks_state.loc[idx, "owner"] = st.session_state.user["name"]
+    elif action == "Add note":
+        st.session_state.updates.append(f"Note added to {task_id} for {row['coordination_id']}.")
+        st.toast("Mock note added.")
+    log_access(action.lower(), patient, "Coordination task", "Task board update")
+
+
+def kanban_card(row: pd.Series) -> None:
+    html(
+        f"""
+        <div class="kanban-card">
+            <h4>{escape(task_patient_label(row))}</h4>
+            <div>{badge(row['priority'], risk_kind(row['priority']))}{badge(row['status'], status_kind(row['status']))}</div>
+            <p><strong>{escape(row['task_type'])}</strong></p>
+            <p>Owner: {escape(row['owner'])}</p>
+            <p>Due: {short_date(row['due_date'])}</p>
+            <p>Status: {escape(row['status'])}</p>
+        </div>
+        """
+    )
+    with st.popover("Actions"):
+        for action in ["Mark complete", "Reassign to me", "Add note"]:
+            if st.button(action, key=f"{action}-{row['task_id']}", width="stretch"):
+                task_action(row["task_id"], action)
+                st.rerun()
+
+
+def coordination_tasks_page() -> None:
+    section_header(
+        "Coordination Tasks",
+        "A professional work board for non-clinical coordination actions.",
+    )
+    tasks = st.session_state.tasks_state
+    lanes = [
+        ("Critical", tasks[(tasks["priority"].eq("Critical")) & (tasks["status"].ne("Completed"))]),
+        ("Due Soon", tasks[(tasks["priority"].isin(["High", "Medium"])) & (tasks["status"].eq("Open"))]),
+        ("In Progress", tasks[tasks["status"].eq("In progress")]),
+        ("Completed", tasks[tasks["status"].eq("Completed")]),
+    ]
+    cols = st.columns(4, gap="medium")
+    for col, (title, group) in zip(cols, lanes):
+        with col:
+            html(f'<div class="kanban-column"><h3>{escape(title)} ({len(group)})</h3></div>')
+            if group.empty:
+                st.caption("No tasks in this lane.")
+            for _, row in group.sort_values("due_date").iterrows():
+                kanban_card(row)
+
+
+def service_navigation_page() -> None:
+    section_header(
+        "Service Navigation",
+        "A service directory and referral routing view for matching patients to available supports.",
+    )
+    for _, service in DATA["services"].iterrows():
+        html(
+            f"""
+            <div class="service-card">
+                <h3>{escape(service['service'])}</h3>
+                <p>{badge(service['service_type'], 'teal')} {badge(service['availability_status'], status_kind(service['availability_status']))} {badge('Best fit: ' + service['best_fit_segment'], 'blue')}</p>
+                <p><strong>Eligibility:</strong> {escape(service['eligibility'])}</p>
+                <p><strong>Referral requirement:</strong> {escape(service['referral_requirement'])}</p>
+                <p><strong>Contact pathway:</strong> {escape(service['contact_pathway'])}</p>
+                <p><strong>Average wait / capacity:</strong> {escape(service['average_wait'])}</p>
+            </div>
+            """
+        )
+        if st.button("Refer / route patient", key=f"route-{service['service']}"):
+            st.toast(f"Mock route started for {service['service']}.")
+
+
+def interoperability_privacy_page() -> None:
+    section_header(
+        "Interoperability / Privacy",
+        "How the hub sits above existing systems without becoming the clinical source of truth.",
+    )
+    html(
+        """
+        <div class="content-card">
+            <h3>Architecture view</h3>
+            <p>Epic, referral systems, virtual care, community clinics, home care, and patient portals connect to Connected Care Hub through minimum necessary coordination signals.</p>
+            <p>The hub displays owner, status, next action, timeline events, service gaps, consent indicators, and audit records.</p>
+        </div>
+        """
+    )
+    html(
+        """
+        <div class="content-card">
+            <h3>Identity-Separated Coordination Model</h3>
+            <p>Existing systems remain the source of truth. Full patient identity is not broadly shared through the hub.</p>
+            <p>Workforce users see coordination IDs by default. Access is controlled by role, organization, consent, and task context.</p>
+            <p>Every access is audit logged. The hub supports coordination without becoming a shared full medical record.</p>
+        </div>
+        """
+    )
+    privacy_panel()
+
+
+def ai_assistant_page() -> None:
+    section_header(
+        "AI Coordination Assistant",
+        "Mock assistance for summarizing journeys and drafting non-clinical coordination notes.",
+    )
+    html('<div class="notice-panel"><h3>Coordination support only</h3><p>This assistant does not diagnose, prescribe, or replace clinical judgment.</p></div>')
+    patient = patient_selector()
+    action = st.selectbox(
+        "Select action",
+        [
+            "Summarize patient journey",
+            "Identify missing follow-up",
+            "Flag delayed referrals",
+            "Draft non-clinical coordination note",
+            "Suggest next coordination step",
+        ],
+    )
+    if st.button("Generate coordination note", type="primary"):
+        timeline = DATA["timeline"][DATA["timeline"]["patient_id"] == patient["patient_id"]].sort_values("event_date")
+        latest = timeline.iloc[-1] if not timeline.empty else None
+        identity_label = patient["full_name"] if can_view_full_identity(patient) else patient["coordination_id"]
+        log_access(
+            "generated mock coordination note",
+            patient,
+            "AI coordination summary",
+            "Non-clinical coordination support",
+        )
+        note = [
+            f"Coordination note for {identity_label}",
+            f"Purpose: {action}.",
+            f"Current stage: {patient['current_care_stage']}.",
+            f"Referral status: {patient['referral_status']}.",
+            f"Accountable coordinator: {patient['assigned_coordinator']}.",
+        ]
+        if latest is not None:
+            note.append(f"Latest journey event: {latest['event_title']} on {short_date(latest['event_date'])} from {latest['source_system']}.")
+        if action == "Identify missing follow-up":
+            note.append(f"Missing follow-up or information: {patient['missing_information']}.")
+        elif action == "Flag delayed referrals":
+            note.append("Delay signal: referral requires escalation." if patient["referral_status"] == "Delayed" else "No delayed referral signal is present in this mock view.")
+        elif action == "Draft non-clinical coordination note":
+            note.append(f"Draft: Please confirm the next coordination step is '{patient['next_action']}' and update the primary contact when the responsible service responds.")
+        elif action == "Suggest next coordination step":
+            note.append(f"Suggested coordination step: {patient['next_action']}. This is not a treatment recommendation.")
+        else:
+            note.append(patient["care_plan_snapshot"])
+        content_card("Generated coordination note", "<br>".join(escape(line) for line in note), badge("Mock AI", "blue"))
+
+
+def patient_status_explanation(status: str) -> str:
+    if str(status).lower() == "delayed":
+        return "We are currently waiting for the specialist team to review your referral."
+    if "progress" in str(status).lower():
+        return "Your referral is moving forward and your coordinator is tracking the next update."
+    if "booked" in str(status).lower():
+        return "Your appointment has been booked. Please check your appointments for details."
+    return "Your care team is tracking this step and will update you when there is a change."
+
+
+def patient_friendly_journey(patient: pd.Series) -> list[dict[str, str]]:
+    return [
+        {
+            "icon": "R",
+            "date": "May 12, 2026",
+            "title": "Referral submitted",
+            "text": "Your primary care provider sent your referral to the specialist team.",
+            "state": "done",
+        },
+        {
+            "icon": "A",
+            "date": "May 16, 2026",
+            "title": "Assessment completed",
+            "text": "Your assessment information was received and added to your care journey.",
+            "state": "done",
+        },
+        {
+            "icon": "C",
+            "date": "May 18, 2026",
+            "title": "Coordinator assigned",
+            "text": f"{patient['assigned_coordinator']} has been assigned as your care coordinator.",
+            "state": "done",
+        },
+        {
+            "icon": "S",
+            "date": "In progress",
+            "title": "Specialist review",
+            "text": "We are currently waiting for the specialist team to review your referral.",
+            "state": "current",
+        },
+        {
+            "icon": "H",
+            "date": "Next step",
+            "title": "Home care support",
+            "text": "Your coordinator will help connect home or community support if it becomes helpful.",
+            "state": "next",
+        },
+    ]
+
+
+def patient_dashboard_page(patient: pd.Series) -> None:
+    caregiver_first = st.session_state.user["name"].split()[0]
+    hero_src = image_data_uri(PATIENT_DASHBOARD_HERO_PATH)
+    hero_image = f'<img src="{hero_src}" alt="Patient care dashboard">' if hero_src else ""
+    html(
+        f"""
+        <div class="patient-dashboard-hero">
+            {hero_image}
+            <div class="patient-dashboard-overlay">
+                <h1>Good morning, {escape(caregiver_first)} 👋</h1>
+                <p>Here's your care coordination overview for today.</p>
+            </div>
+        </div>
+        """
+    )
+
+    card1, card2, card3 = st.columns(3, gap="large")
+    with card1:
+        html(
+            f"""
+            <div class="patient-summary-card coordinator-card">
+                <div>
+                    <div class="patient-card-label">Your coordinator</div>
+                    <h3>{escape(patient['assigned_coordinator'])}</h3>
+                    <p>Care Coordinator</p>
+                    <button class="patient-action-button">Message Maya</button>
+                </div>
+                <div class="coordinator-avatar">MC</div>
+            </div>
+            """
+        )
+    with card2:
+        html(
+            f"""
+            <div class="patient-summary-card next-step-card">
+                <div class="patient-card-label">Next step</div>
+                <h3>{escape(patient['next_action'])}</h3>
+                <p>We will update this as plans move forward.</p>
+                <button class="patient-action-button">View next steps</button>
+            </div>
+            """
+        )
+    with card3:
+        html(
+            f"""
+            <div class="patient-summary-card referral-card">
+                <div class="patient-status-icon">!</div>
+                <div class="patient-card-label">Referral status</div>
+                <h3>{escape(patient['referral_status'])}</h3>
+                <p>{escape(patient_status_explanation(patient['referral_status']))}</p>
+            </div>
+            """
+        )
+
+    left, right = st.columns([1.05, 0.95], gap="large")
+    with left:
+        journey_items = []
+        for item in patient_friendly_journey(patient):
+            journey_items.append(
+                f"""
+                <div class="patient-journey-row {escape(item['state'])}">
+                    <div class="patient-journey-icon">{escape(item['icon'])}</div>
+                    <div>
+                        <div class="patient-journey-date">{escape(item['date'])}</div>
+                        <div class="patient-journey-title">{escape(item['title'])}</div>
+                        <div class="patient-journey-text">{escape(item['text'])}</div>
+                    </div>
+                </div>
+                """
+            )
+        html(
+            f"""
+            <div class="patient-dashboard-panel">
+                <h3>Your care journey</h3>
+                {"".join(journey_items)}
+                <button class="patient-secondary-button">View full care journey</button>
+            </div>
+            """
+        )
+    with right:
+        actions = [
+            ("A", "Check upcoming appointments", "See your scheduled visits and reminders"),
+            ("R", "View my referrals", "Track the status of your referrals"),
+            ("S", "Explore services", "Find resources and support programs"),
+            ("M", "Contact my care team", "Send a message or request a call"),
+        ]
+        rows = "".join(
+            f"""
+            <div class="patient-action-row">
+                <div class="patient-action-icon">{escape(icon)}</div>
+                <div>
+                    <strong>{escape(title)}</strong>
+                    <p>{escape(text)}</p>
+                </div>
+                <div class="patient-arrow">›</div>
+            </div>
+            """
+            for icon, title, text in actions
+        )
+        html(
+            f"""
+            <div class="patient-dashboard-panel">
+                <h3>What you can do</h3>
+                {rows}
+                <div class="patient-support-box">
+                    <div>
+                        <strong>Questions about your care?</strong>
+                        <p>We're here to help. Contact your coordinator anytime.</p>
+                        <div class="patient-support-actions"><span>Phone</span><span>Message</span></div>
+                    </div>
+                    <div class="support-icon">?</div>
+                </div>
+            </div>
+            """
+        )
+
+    html(
+        """
+        <div class="patient-question-card">
+            <h3>Questions to ask my care team</h3>
+            <p>What is the next appointment? Who should I call if my referral status changes? Are there services that can help with transportation or home support?</p>
+        </div>
+        """
+    )
+
+
+def plain_status_text(status: str) -> str:
+    text = str(status).lower()
+    if "delayed" in text:
+        return "We are waiting for the specialist team to review this request. Your coordinator is following up."
+    if "requested" in text or "awaiting" in text:
+        return "This is being requested. Your coordinator will share the confirmed time when it is available."
+    if "confirmed" in text or "booked" in text:
+        return "This is confirmed. Please follow any instructions from your care team."
+    if "progress" in text or "submitted" in text:
+        return "This step is moving forward and your coordinator is tracking the next update."
+    return "Your care team is tracking this and will update you when there is a change."
+
+
+def patient_status_badge(status: str) -> str:
+    return badge(status, status_kind(status))
+
+
+def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
+    section_header("My Appointments", "Upcoming visits and check-ins, shown in plain language.")
+    appointments = DATA["appointments"][DATA["appointments"]["patient_id"] == patient_id].sort_values("appointment_date").copy()
+    next_appt = appointments.iloc[0] if not appointments.empty else None
+
+    top_left, top_right = st.columns([1.05, 0.95], gap="large")
+    with top_left:
+        if next_appt is not None:
+            html(
+                f"""
+                <div class="patient-feature-card appointment-feature-card">
+                    <div class="patient-card-label">Next appointment</div>
+                    <h2>{escape(next_appt['appointment_type'])}</h2>
+                    <p>{escape(display_date(next_appt['appointment_date']))} at {escape(next_appt['location'])}</p>
+                    <div>{patient_status_badge(next_appt['status'])}</div>
+                    <p>{escape(plain_status_text(next_appt['status']))}</p>
+                </div>
+                """
+            )
+        else:
+            html(
+                """
+                <div class="patient-feature-card appointment-feature-card">
+                    <div class="patient-card-label">Next appointment</div>
+                    <h2>No appointments scheduled</h2>
+                    <p>Your coordinator will contact you when a visit or check-in is added.</p>
+                </div>
+                """
+            )
+    with top_right:
+        html(
+            f"""
+            <div class="patient-dashboard-panel patient-mini-panel">
+                <h3>Need help with an appointment?</h3>
+                <p>Your coordinator can help with timing, virtual visit instructions, transportation questions, and who to contact if plans change.</p>
+                <div class="patient-support-actions"><span>Message {escape(patient['assigned_coordinator'].split()[0])}</span><span>Request a call</span></div>
+            </div>
+            <div class="patient-dashboard-panel patient-mini-panel">
+                <h3>Before your visit</h3>
+                <ul class="patient-check-list">
+                    <li>Write down questions you want to ask.</li>
+                    <li>Confirm whether the visit is in person, phone, or virtual.</li>
+                    <li>Tell your coordinator if transportation is a concern.</li>
+                </ul>
+            </div>
+            """
+        )
+
+    st.markdown("### Upcoming appointments")
+    if appointments.empty:
+        html('<div class="patient-dashboard-panel"><p class="muted">No upcoming appointments are listed yet.</p></div>')
+    else:
+        for _, appt in appointments.iterrows():
+            html(
+                f"""
+                <div class="patient-list-card">
+                    <div class="patient-date-tile">
+                        <span>{escape(pd.to_datetime(appt['appointment_date']).strftime('%b'))}</span>
+                        <strong>{pd.to_datetime(appt['appointment_date']).day}</strong>
+                    </div>
+                    <div>
+                        <h3>{escape(appt['appointment_type'])}</h3>
+                        <p>{escape(appt['location'])}</p>
+                        <p>{escape(plain_status_text(appt['status']))}</p>
+                        <div>{patient_status_badge(appt['status'])}</div>
+                    </div>
+                    <div class="patient-list-actions">
+                        <span>View details</span>
+                        <span>Ask a question</span>
+                    </div>
+                </div>
+                """
+            )
+
+
+def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
+    section_header("My Referrals", "Track where each referral is and what happens next.")
+    referrals = DATA["referrals"][DATA["referrals"]["patient_id"] == patient_id].sort_values("submitted_date").copy()
+    active = referrals.iloc[0] if not referrals.empty else None
+
+    if active is not None:
+        html(
+            f"""
+            <div class="patient-feature-card referral-feature-card">
+                <div class="patient-card-label">Current referral</div>
+                <h2>{escape(active['service'])}</h2>
+                <p>Submitted {escape(display_date(active['submitted_date']))}</p>
+                <div>{patient_status_badge(active['status'])}</div>
+                <p>{escape(plain_status_text(active['status']))}</p>
+            </div>
+            """
+        )
+    else:
+        html(
+            """
+            <div class="patient-feature-card referral-feature-card">
+                <div class="patient-card-label">Current referral</div>
+                <h2>No referrals listed</h2>
+                <p>Your coordinator will add updates here when a referral is created.</p>
+            </div>
+            """
+        )
+
+    left, right = st.columns([1.05, 0.95], gap="large")
+    with left:
+        steps = [
+            ("1", "Referral sent", "Your referral was sent to the service team.", "done"),
+            ("2", "Under review", "The service team is reviewing the request.", "current"),
+            ("3", "Booking window", "Your coordinator is asking when you should expect a booking update.", "next"),
+            ("4", "Next update", "You will be contacted when there is a confirmed next step.", "next"),
+        ]
+        html(
+            f"""
+            <div class="patient-dashboard-panel">
+                <h3>Referral progress</h3>
+                {"".join(f'<div class="patient-journey-row {escape(state)}"><div class="patient-journey-icon">{escape(icon)}</div><div><div class="patient-journey-title">{escape(title)}</div><div class="patient-journey-text">{escape(text)}</div></div></div>' for icon, title, text, state in steps)}
+            </div>
+            """
+        )
+    with right:
+        next_step = active["next_step"] if active is not None else "Your coordinator will contact you when there is an update."
+        html(
+            f"""
+            <div class="patient-dashboard-panel">
+                <h3>What happens next</h3>
+                <p>{escape(next_step)}</p>
+                <div class="patient-support-box">
+                    <div>
+                        <strong>Questions about this referral?</strong>
+                        <p>{escape(patient['assigned_coordinator'])} can help explain what this status means.</p>
+                        <div class="patient-support-actions"><span>Message coordinator</span><span>Request update</span></div>
+                    </div>
+                    <div class="support-icon">R</div>
+                </div>
+            </div>
+            """
+        )
+
+    st.markdown("### Referral list")
+    if referrals.empty:
+        html('<div class="patient-dashboard-panel"><p class="muted">No referrals are listed yet.</p></div>')
+    else:
+        for _, referral in referrals.iterrows():
+            html(
+                f"""
+                <div class="patient-list-card">
+                    <div class="patient-action-icon">R</div>
+                    <div>
+                        <h3>{escape(referral['service'])}</h3>
+                        <p>Submitted {escape(display_date(referral['submitted_date']))}</p>
+                        <p>{escape(plain_status_text(referral['status']))}</p>
+                        <div>{patient_status_badge(referral['status'])}</div>
+                    </div>
+                    <div class="patient-list-actions">
+                        <span>Next step</span>
+                        <span>Ask about this</span>
+                    </div>
+                </div>
+                """
+            )
+
+
+def patient_contact_page(patient: pd.Series) -> None:
+    coordinator_first = patient["assigned_coordinator"].split()[0]
+    section_header("Contact my Coordinator", f"Send a message to {patient['assigned_coordinator']} or request a call.")
+    top_left, top_right = st.columns([0.95, 1.05], gap="large")
+    with top_left:
+        html(
+            f"""
+            <div class="patient-feature-card contact-feature-card">
+                <div class="patient-card-label">Your coordinator</div>
+                <div class="contact-profile-row">
+                    <div class="coordinator-avatar">MC</div>
+                    <div>
+                        <h2>{escape(patient['assigned_coordinator'])}</h2>
+                        <p>Care Coordinator</p>
+                    </div>
+                </div>
+                <p>Maya can help with referral updates, appointment questions, service navigation, and who to contact next.</p>
+                <div class="patient-support-actions"><span>Typical reply: 1 business day</span><span>Call: 1-877-204-8500</span></div>
+            </div>
+            """
+        )
+        html(
+            """
+            <div class="patient-dashboard-panel patient-mini-panel">
+                <h3>When to call urgent services</h3>
+                <p>This message tool is for coordination questions. If you feel this is urgent or unsafe, call your care team directly or local emergency services.</p>
+            </div>
+            """
+        )
+    with top_right:
+        html('<div class="patient-dashboard-panel"><h3>Send a message</h3><p class="muted">Choose a topic so your coordinator can route the request quickly.</p></div>')
+        topic = st.selectbox(
+            "Message topic",
+            ["Referral update", "Appointment question", "Home or community support", "Transportation help", "Other coordination question"],
+        )
+        st.text_area(
+            "Message",
+            value=f"Hello {patient['assigned_coordinator']}, I would like an update on the next step.",
+            height=150,
+        )
+        contact_method = st.radio("Preferred reply", ["Message me here", "Call me", "Email me"], horizontal=True)
+        if st.button("Send message", type="primary"):
+            st.success(f"Mock message sent to {coordinator_first}. Topic: {topic}. Preferred reply: {contact_method}.")
+
+    st.markdown("### Common reasons to message")
+    quick_cards = [
+        ("Referral update", "Ask where your referral is and when to expect the next update."),
+        ("Appointment question", "Ask about date, location, virtual visit instructions, or reminders."),
+        ("Services and support", "Ask about home care, transportation, social support, or caregiver resources."),
+    ]
+    cols = st.columns(3)
+    for col, (title, text) in zip(cols, quick_cards):
+        with col:
+            html(f'<div class="patient-quick-card"><h3>{escape(title)}</h3><p>{escape(text)}</p></div>')
+
+    html(
+        """
+        <div class="patient-dashboard-panel">
+            <h3>Recent messages</h3>
+            <div class="patient-message-row"><strong>You</strong><span>Asked for a referral status update.</span><em>Today</em></div>
+            <div class="patient-message-row"><strong>Coordinator</strong><span>Shared that the specialist team is reviewing the referral.</span><em>Yesterday</em></div>
+        </div>
+        """
+    )
+
+
+def protected_care_team(patient_id: str) -> pd.DataFrame:
+    team = DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id].copy()
+    patient = st.session_state.patients_state[st.session_state.patients_state["patient_id"] == patient_id].iloc[0]
+    if not can_view_full_identity(patient) and st.session_state.user["role"] != "Patient / Caregiver":
+        team["name"] = team["role"].where(team["role"].ne("Primary caregiver"), "Caregiver contact protected")
+        team["contact"] = team["contact"].where(team["organization"].ne("Family"), "Protected")
+    return team
+
+
+def selected_coordination_record(purpose: str, data_category: str) -> pd.Series:
+    patient = patient_selector()
+    log_access("viewed " + purpose.lower(), patient, data_category, purpose)
+    return patient
+
+
+def render_clinician_patient_detail() -> None:
+    section_header("Patient Detail Page", "Coordination profile for the selected record. Full identity remains protected unless role access permits it.")
+    minimum_necessary_note()
+    patient = selected_coordination_record("Specialist coordination profile", "Minimum necessary coordination profile")
+    identity_text = patient["full_name"] if can_view_full_identity(patient) else "Name hidden due to role-based access"
+    html(
+        f"""
+        <div class="patient-header">
+            <h2>{escape(patient['coordination_id'])}</h2>
+            <div>
+                {badge(patient['segment'], segment_kind(patient['segment']))}
+                {badge(patient['risk_level'] + ' risk', risk_kind(patient['risk_level']))}
+                {badge(patient['referral_status'], status_kind(patient['referral_status']))}
+                {badge(patient['consent_flags'], status_kind(patient['consent_flags']))}
+            </div>
+            <p><strong>Identity:</strong> {escape(identity_text)}</p>
+            <p><strong>Assigned coordinator:</strong> {escape(patient['assigned_coordinator'])}</p>
+        </div>
+        """
+    )
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        metric_card("Current Stage", patient["current_care_stage"], patient["current_status"])
+    with c2:
+        metric_card("Referral Status", patient["referral_status"], "Specialist coordination signal")
+    with c3:
+        metric_card("Coordinator", patient["assigned_coordinator"], "Contact pathway")
+    with c4:
+        metric_card("Service Need", patient["service_need"], patient["community_zone"])
+
+    left, right = st.columns([1.1, 0.9], gap="large")
+    with left:
+        st.markdown("### Care Team")
+        team = protected_care_team(patient["patient_id"])
+        st.dataframe(team[["name", "role", "organization", "contact"]], width="stretch", hide_index=True)
+    with right:
+        st.markdown("### Key Coordination Information")
+        content_card("Next action", escape(patient["next_action"]), badge("Coordination only", "blue"))
+        content_card("Coordination gap", escape(patient["missing_information"]), badge("Follow-up needed", "amber"))
+
+
+def render_clinician_timeline() -> None:
+    section_header("Patient Journey Timeline", "Expanded coordination timeline for the selected record.")
+    minimum_necessary_note()
+    patient = selected_coordination_record("Patient journey timeline", "Care journey timeline")
+    html(
+        f"""
+        <div class="patient-header">
+            <h2>{escape(patient['coordination_id'])}</h2>
+            <div>{badge(patient['segment'], segment_kind(patient['segment']))}{badge(patient['referral_status'], status_kind(patient['referral_status']))}{badge(patient['consent_flags'], status_kind(patient['consent_flags']))}</div>
+            <p><strong>Focus:</strong> Timeline of referral, assessment, coordination, service, and follow-up events.</p>
+        </div>
+        """
+    )
+    events = DATA["timeline"][DATA["timeline"]["patient_id"] == patient["patient_id"]].copy()
+    render_timeline(events)
+    timeline_table = events.sort_values("event_date")[["event_date", "event_type", "event_title", "source_system", "event_detail"]].copy()
+    timeline_table["event_date"] = timeline_table["event_date"].dt.strftime("%Y-%m-%d")
+    st.markdown("### Timeline Details")
+    st.dataframe(timeline_table, width="stretch", hide_index=True)
+
+
+def render_clinician_referral_status() -> None:
+    section_header("Referral Status", "Referral tracker for specialist coordination and intake follow-up.")
+    minimum_necessary_note()
+    patient = selected_coordination_record("Referral status", "Referral coordination")
+    referrals = DATA["referrals"][DATA["referrals"]["patient_id"] == patient["patient_id"]].copy()
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        metric_card("Coordination ID", patient["coordination_id"], "Identity protected")
+    with c2:
+        metric_card("Referral Status", patient["referral_status"], patient["current_status"])
+    with c3:
+        metric_card("Coordinator", patient["assigned_coordinator"], "Primary contact pathway")
+    st.markdown("### Referral Tracker")
+    if referrals.empty:
+        st.info("No referral records are available for this coordination record.")
+    else:
+        referrals["submitted_date"] = referrals["submitted_date"].dt.strftime("%Y-%m-%d")
+        st.dataframe(referrals[["coordination_id", "service", "submitted_date", "status", "owner", "next_step"]], width="stretch", hide_index=True)
+    content_card("Specialist intake focus", escape(patient["next_action"]), badge("Next coordination action", "blue"))
+
+
+def render_clinician_care_plan() -> None:
+    section_header("Care Plan Snapshot", "Coordination-relevant care plan summary, ownership, and next actions. Not a full medical record.")
+    minimum_necessary_note()
+    patient = selected_coordination_record("Care plan snapshot", "Care plan coordination summary")
+    tasks = st.session_state.tasks_state[st.session_state.tasks_state["patient_id"] == patient["patient_id"]].copy()
+    left, right = st.columns([1.05, 0.95], gap="large")
+    with left:
+        content_card("Coordination summary", escape(patient["care_plan_snapshot"]), badge("Not full medical record", "blue"))
+        content_card("Clinical coordination note", escape(patient["current_status"]), badge("Minimum necessary", "teal"))
+    with right:
+        content_card("Next action", escape(patient["next_action"]), badge("Action required", status_kind(patient["referral_status"])))
+        content_card("Ownership", f"Coordinator: {escape(patient['assigned_coordinator'])}<br>Referral owner: {escape(patient['connected_service'])}", badge("Accountability", "blue"))
+    st.markdown("### Active Coordination Tasks")
+    if tasks.empty:
+        st.info("No active coordination tasks are listed for this record.")
+    else:
+        tasks["due_date"] = tasks["due_date"].dt.strftime("%Y-%m-%d")
+        st.dataframe(tasks[["coordination_id", "priority", "task_type", "owner", "due_date", "status", "next_step"]], width="stretch", hide_index=True)
+
+
+def render_community_referral_updates() -> None:
+    section_header("Referral Updates", "Service-specific referral status for records connected to your organization.")
+    minimum_necessary_note()
+    patient = selected_coordination_record("Community referral updates", "Service referral status")
+    referrals = DATA["referrals"][DATA["referrals"]["patient_id"] == patient["patient_id"]].copy()
+    tasks = st.session_state.tasks_state[st.session_state.tasks_state["patient_id"] == patient["patient_id"]].copy()
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        metric_card("Coordination ID", patient["coordination_id"], "Identity protected")
+    with c2:
+        metric_card("Service Need", patient["service_need"], patient["connected_service"])
+    with c3:
+        metric_card("Status", patient["referral_status"], patient["current_status"])
+    with c4:
+        metric_card("Coordinator", patient["assigned_coordinator"], "Contact pathway")
+    st.markdown("### Service Referral Status")
+    if referrals.empty:
+        st.info("No referral updates are available for this coordination record.")
+    else:
+        referrals["submitted_date"] = referrals["submitted_date"].dt.strftime("%Y-%m-%d")
+        st.dataframe(referrals[["coordination_id", "service", "submitted_date", "status", "owner", "next_step"]], width="stretch", hide_index=True)
+    st.markdown("### Service Actions")
+    if tasks.empty:
+        st.info("No service actions are listed for this coordination record.")
+    else:
+        tasks["due_date"] = tasks["due_date"].dt.strftime("%Y-%m-%d")
+        st.dataframe(tasks[["coordination_id", "task_type", "owner", "due_date", "status", "next_step"]], width="stretch", hide_index=True)
+
+
+def render_community_journey_snapshot() -> None:
+    section_header("Patient Journey Snapshot", "Simplified journey view for the selected referred record.")
+    minimum_necessary_note()
+    patient = selected_coordination_record("Community journey snapshot", "Service journey snapshot")
+    html(
+        f"""
+        <div class="patient-header">
+            <h2>{escape(patient['coordination_id'])}</h2>
+            <div>{badge(patient['service_need'], 'teal')}{badge(patient['referral_status'], status_kind(patient['referral_status']))}{badge(patient['consent_flags'], status_kind(patient['consent_flags']))}</div>
+            <p><strong>Current status:</strong> {escape(patient['current_status'])}</p>
+            <p><strong>Next action:</strong> {escape(patient['next_action'])}</p>
+        </div>
+        """
+    )
+    events = DATA["timeline"][DATA["timeline"]["patient_id"] == patient["patient_id"]]
+    render_timeline(events)
+
+
+def render_admin_overview() -> None:
+    section_header("Full Overview Dashboard", "System-wide coordination priorities, bottlenecks, and activity signals.")
+    overview_dashboard(admin=True)
+
+
+def render_admin_population_segmentation() -> None:
+    section_header("Population Segmentation", "Segment distribution, risk mix, and coordinator assignment gaps by population.")
+    patients = st.session_state.patients_state.copy()
+    left, right = st.columns([0.92, 1.08], gap="large")
+    with left:
+        donut_chart(patients)
+    with right:
+        population_distribution(patients)
+
+    st.markdown("### Segment Breakdown")
+    segment_rows = []
+    for segment, group in patients.groupby("segment"):
+        segment_rows.append(
+            {
+                "Segment": segment,
+                "Patients": len(group),
+                "High / Critical Risk": int(group["risk_level"].isin(["High", "Critical"]).sum()),
+                "Delayed Referrals": int(group["referral_status"].eq("Delayed").sum()),
+                "Missing Coordinator": int(group["assigned_coordinator"].eq("Unassigned").sum()),
+            }
+        )
+    st.dataframe(pd.DataFrame(segment_rows), width="stretch", hide_index=True)
+
+    st.markdown("### Risk Mix by Segment")
+    risk_mix = patients.pivot_table(index="segment", columns="risk_level", values="patient_id", aggfunc="count", fill_value=0).reset_index()
+    st.dataframe(risk_mix, width="stretch", hide_index=True)
+
+    st.markdown("### Coordinator Assignment Gaps")
+    gap_rows = (
+        patients.assign(assignment_status=patients["assigned_coordinator"].where(patients["assigned_coordinator"].ne("Unassigned"), "Missing coordinator"))
+        .groupby(["segment", "assignment_status"])
+        .size()
+        .reset_index(name="Records")
+    )
+    st.dataframe(gap_rows, width="stretch", hide_index=True)
+
+
+def patient_portal_page(page: str) -> None:
+    patient = visible_patients().iloc[0]
+    patient_id = patient["patient_id"]
+    if page == "My Care Journey":
+        patient_dashboard_page(patient)
+    elif page == "My Appointments":
+        patient_appointments_page(patient, patient_id)
+    elif page == "My Referrals":
+        patient_referrals_page(patient, patient_id)
+    elif page == "My Care Team":
+        section_header("My Care Team", "People and services involved in helping coordinate care.")
+        st.dataframe(DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id][["name", "role", "organization", "contact"]], width="stretch", hide_index=True)
+    elif page == "Services & Navigation":
+        service_navigation_page()
+    else:
+        patient_contact_page(patient)
+
+
+def clinician_page(page: str) -> None:
+    if page == "Patient Registry":
+        registry_page()
+    elif page == "Patient Detail Page":
+        render_clinician_patient_detail()
+    elif page == "Patient Journey Timeline":
+        render_clinician_timeline()
+    elif page == "Referral Status":
+        render_clinician_referral_status()
+    else:
+        render_clinician_care_plan()
+
+
+def community_page(page: str) -> None:
+    if page == "Assigned Patients":
+        registry_page()
+    elif page == "Service Navigation":
+        service_navigation_page()
+    elif page == "Referral Updates":
+        render_community_referral_updates()
+    else:
+        render_community_journey_snapshot()
+
+
+def admin_page(page: str) -> None:
+    if page == "Full Overview Dashboard":
+        render_admin_overview()
+    elif page == "Population Segmentation":
+        render_admin_population_segmentation()
+    elif page == "Interoperability / Privacy":
+        interoperability_privacy_page()
+    elif page == "Audit Log":
+        section_header("Audit Log", "Mock governance trail showing who viewed or updated coordination data.")
+        logs = st.session_state.audit_logs_state.copy()
+        logs["timestamp"] = logs["timestamp"].dt.strftime("%Y-%m-%d %H:%M")
+        st.dataframe(
+            logs[
+                [
+                    "timestamp",
+                    "user",
+                    "role",
+                    "organization",
+                    "action",
+                    "coordination_id",
+                    "data_category_accessed",
+                    "purpose",
+                ]
+            ],
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        section_header("System Configuration", "Prototype controls for role access, consent, and data sharing rules.")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {"Setting": "Role-based access", "Status": "Enabled in prototype", "Owner": "System Admin"},
+                    {"Setting": "Consent-based sharing", "Status": "Mock consent flags", "Owner": "Privacy office"},
+                    {"Setting": "Audit trail", "Status": "Mock access log", "Owner": "Information governance"},
+                    {"Setting": "Source system links", "Status": "Reference only", "Owner": "Integration team"},
+                ]
+            ),
+            width="stretch",
+            hide_index=True,
+        )
+
+
+def main() -> None:
+    if not st.session_state.authenticated:
+        auth_gate()
+        return
+
+    page = role_shell()
+    role = st.session_state.user["role"]
+    if role == "Patient / Caregiver":
+        patient_portal_page(page)
+    elif role == "Care Coordinator":
+        if page == "Overview Dashboard":
+            overview_dashboard()
+        elif page == "Patient Registry":
+            registry_page()
+        elif page == "Patient Detail Page":
+            patient_detail_page()
+        elif page == "Coordination Tasks":
+            coordination_tasks_page()
+        elif page == "Service Navigation":
+            service_navigation_page()
+        else:
+            ai_assistant_page()
+    elif role == "Clinician / Specialist":
+        clinician_page(page)
+    elif role == "Community Provider":
+        community_page(page)
+    else:
+        admin_page(page)
+
+
+if __name__ == "__main__":
+    main()
