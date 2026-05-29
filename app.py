@@ -982,12 +982,14 @@ def patient_dashboard_page(patient: pd.Series) -> None:
                     <div class="patient-card-label">Your coordinator</div>
                     <h3>{escape(patient['assigned_coordinator'])}</h3>
                     <p>Care Coordinator</p>
-                    <button class="patient-action-button">Message Maya</button>
                 </div>
                 <div class="coordinator-avatar">MC</div>
             </div>
             """
         )
+        if st.button("Message Maya", key="dashboard-message-maya", width="stretch"):
+            st.session_state.pending_nav_page = "Contact my Coordinator"
+            st.rerun()
     with card2:
         html(
             f"""
@@ -995,10 +997,12 @@ def patient_dashboard_page(patient: pd.Series) -> None:
                 <div class="patient-card-label">Next step</div>
                 <h3>{escape(patient['next_action'])}</h3>
                 <p>We will update this as plans move forward.</p>
-                <button class="patient-action-button">View next steps</button>
             </div>
             """
         )
+        if st.button("View next steps", key="dashboard-view-next-steps", width="stretch"):
+            st.session_state.pending_nav_page = "My Referrals"
+            st.rerun()
     with card3:
         html(
             f"""
