@@ -362,7 +362,7 @@ def role_shell() -> str:
         st.session_state.nav_page = options[0]
     with st.sidebar:
         initials = "".join(part[0] for part in user["name"].split()[:2]).upper()
-        html(
+        st.markdown(
             f"""
             <div class="sidebar-profile-card">
                 <div class="sidebar-avatar">{escape(initials)}</div>
@@ -372,12 +372,22 @@ def role_shell() -> str:
                     <span>{escape(user['role'])}</span>
                 </div>
             </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(
             """
+            <div class="sidebar-context-card">
+                <strong>Secure coordination layer</strong>
+                <span>Role-based view • Demo data only</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
         st.radio("Navigation", options, key="nav_page")
         st.divider()
         st.button("Sign out", width="stretch", on_click=sign_out)
-        st.caption("Prototype data only. No real patient data.")
+        st.caption("No real patient data. Existing systems remain source of truth.")
     return st.session_state.nav_page
 
 
@@ -555,14 +565,107 @@ def style_registry(df: pd.DataFrame):
     return df.style.apply(apply, axis=1)
 
 
+def registry_summary_cards(patients: pd.DataFrame, filtered: pd.DataFrame, role: str) -> None:
+    delayed = int(filtered["referral_status"].eq("Delayed").sum())
+    missing = int(filtered["assigned_coordinator"].eq("Unassigned").sum())
+    consent_ready = int(filtered["consent_flags"].eq("Consent confirmed").sum())
+    html(
+        f"""
+        <div class="registry-summary-grid">
+            <div class="registry-summary-card">
+                <span>Visible records</span>
+                <strong>{len(filtered)}</strong>
+                <p>{escape(role)} view</p>
+            </div>
+            <div class="registry-summary-card">
+                <span>Delayed referrals</span>
+                <strong>{delayed}</strong>
+                <p>Need follow-up</p>
+            </div>
+            <div class="registry-summary-card">
+                <span>Missing coordinator</span>
+                <strong>{missing}</strong>
+                <p>Assignment gap</p>
+            </div>
+            <div class="registry-summary-card">
+                <span>Consent confirmed</span>
+                <strong>{consent_ready}</strong>
+                <p>Out of {len(patients)} accessible</p>
+            </div>
+        </div>
+        """
+    )
+
+
+def registry_record_card(patient: pd.Series, role: str) -> None:
+    title = patient["full_name"] if role == "Patient / Caregiver" else patient["coordination_id"]
+    subtitle_parts = [
+        f"Segment {patient['segment']}",
+        patient["assigned_coordinator"],
+        patient["consent_flags"],
+    ]
+    if can_view_full_identity(patient) and role == "Care Coordinator":
+        subtitle_parts.insert(0, f"Assigned identity available: {patient['full_name']}")
+    details = [
+        ("Current stage", patient["current_care_stage"]),
+        ("Next action", patient["next_action"]),
+        ("Service need", patient["service_need"]),
+        ("Referral status", patient["referral_status"]),
+    ]
+    detail_html = "".join(
+        f"""
+        <div class="registry-field">
+            <span>{escape(label)}</span>
+            <strong>{escape(str(value))}</strong>
+        </div>
+        """
+        for label, value in details
+    )
+    html(
+        f"""
+        <div class="registry-record-card">
+            <div class="registry-record-top">
+                <div>
+                    <div class="registry-id">{escape(str(title))}</div>
+                    <div class="registry-subline">{escape(' | '.join(str(part) for part in subtitle_parts))}</div>
+                </div>
+                <div class="registry-badges">
+                    {badge(patient['segment'], segment_kind(patient['segment']))}
+                    {badge(patient['risk_level'] + ' risk', risk_kind(patient['risk_level']))}
+                    {badge(patient['referral_status'], status_kind(patient['referral_status']))}
+                    {badge(patient['consent_flags'], status_kind(patient['consent_flags']))}
+                </div>
+            </div>
+            <div class="registry-record-grid">{detail_html}</div>
+        </div>
+        """
+    )
+
+
+def open_patient_profile_button(patient: pd.Series, index: int) -> None:
+    if st.button("View coordination profile", key=f"registry-open-{patient['patient_id']}-{index}", width="stretch"):
+        st.session_state.selected_patient_id = patient["patient_id"]
+        target = "Patient Detail Page" if "Patient Detail Page" in ROLE_PAGES[st.session_state.user["role"]] else st.session_state.nav_page
+        st.session_state.pending_nav_page = target
+        st.rerun()
+
+
 def registry_page() -> None:
     role = st.session_state.user["role"]
     patients = visible_patients().reset_index(drop=True)
     section_header(
         "Patient Registry",
-        "Search and filter the coordination registry. Select a row to open the patient detail view.",
+        "Search and filter coordination records while protecting patient identity by default.",
     )
-    minimum_necessary_note()
+    if role != "Patient / Caregiver":
+        html(
+            f"""
+            <div class="registry-privacy-note">
+                <strong>Identity protected.</strong>
+                <span>Displaying coordination IDs by default. Access is limited by role, organization, consent, and task context.</span>
+            </div>
+            """
+        )
     search = st.text_input("Search by coordination ID or coordinator", placeholder="Search coordination ID, coordinator, or next action")
     c1, c2, c3, c4 = st.columns(4)
     with c1:
@@ -590,6 +693,8 @@ def registry_page() -> None:
         if role == "Patient / Caregiver":
             mask = mask | filtered["full_name"].str.lower().str.contains(text)
         filtered = filtered[mask]
+
+    registry_summary_cards(patients, filtered, role)
 
     registry_columns = {
         "Patient / Caregiver": [
@@ -660,21 +765,31 @@ def registry_page() -> None:
     )
     if role == "Patient / Caregiver":
         table.insert(1, "Name", filtered["full_name"].values)
-    st.caption(f"{len(table)} patients visible for {role}.")
-    event = st.dataframe(
-        style_registry(table.drop(columns=["patient_id"])),
-        width="stretch",
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        key="registry_table",
+
+    html(
+        f"""
+        <div class="registry-results-header">
+            <div>
+                <h3>Coordination records</h3>
+                <p>{len(table)} records visible for {escape(role)}.</p>
+            </div>
+            <span>Minimum necessary view</span>
+        </div>
+        """
     )
-    if event.selection.rows:
-        selected_idx = event.selection.rows[0]
-        st.session_state.selected_patient_id = table.iloc[selected_idx]["patient_id"]
-        target = "Patient Detail Page" if "Patient Detail Page" in ROLE_PAGES[st.session_state.user["role"]] else st.session_state.nav_page
-        st.session_state.pending_nav_page = target
-        st.rerun()
+    if filtered.empty:
+        st.info("No coordination records match the current filters.")
+        return
+    for index, (_, row) in enumerate(filtered.iterrows()):
+        registry_record_card(row, role)
+        open_patient_profile_button(row, index)
+
+    with st.expander("Compact table view"):
+        st.dataframe(
+            style_registry(table.drop(columns=["patient_id"])),
+            width="stretch",
+            hide_index=True,
+        )
 
 
 def patient_selector() -> pd.Series:
@@ -689,6 +804,54 @@ def patient_selector() -> pd.Series:
     patient = patients.iloc[labels.index(label)]
     st.session_state.selected_patient_id = patient["patient_id"]
     return patient
+
+
+def render_coordinator_summary(patient: pd.Series, identity_allowed: bool) -> None:
+    if identity_allowed or st.session_state.user["role"] == "Patient / Caregiver":
+        contact_title = patient["primary_contact"]
+        contact_note = patient["primary_phone"]
+    else:
+        contact_title = "Protected identity contact"
+        contact_note = "Route through assigned coordinator"
+    initials = "".join(part[0] for part in str(patient["assigned_coordinator"]).split()[:2]).upper()
+    items = [
+        ("Primary contact", contact_title, contact_note),
+        ("Service need", patient["service_need"], patient["community_zone"]),
+        ("Current stage", patient["current_care_stage"], patient["current_status"]),
+    ]
+    item_html = "".join(
+        f"""
+        <div class="coordination-summary-item">
+            <span>{escape(label)}</span>
+            <strong>{escape(str(value))}</strong>
+            <p>{escape(str(note))}</p>
+        </div>
+        """
+        for label, value, note in items
+    )
+    html(
+        f"""
+        <div class="coordinator-summary-panel">
+            <div class="coordinator-owner-card">
+                <div class="coordinator-avatar-large">{escape(initials)}</div>
+                <div>
+                    <div class="patient-card-label">Coordinator Summary</div>
+                    <h3>{escape(patient['assigned_coordinator'])}</h3>
+                    <p>Accountable navigation owner for this coordination record.</p>
+                    <div>
+                        {badge(patient['coordination_id'], 'blue')}
+                        {badge(patient['consent_flags'], status_kind(patient['consent_flags']))}
+                    </div>
+                </div>
+            </div>
+            <div class="coordination-summary-grid">{item_html}</div>
+            <div class="coordination-next-action">
+                <span>Next coordination action</span>
+                <strong>{escape(patient['next_action'])}</strong>
+            </div>
+        </div>
+        """
+    )
 
 
 def patient_detail_page() -> None:
@@ -718,19 +881,7 @@ def patient_detail_page() -> None:
         """
     )
 
-    st.markdown("### Coordinator Summary")
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        metric_card("Coordinator", patient["assigned_coordinator"], "Accountable owner")
-    with c2:
-        if identity_allowed or st.session_state.user["role"] == "Patient / Caregiver":
-            metric_card("Primary Contact", patient["primary_contact"], patient["primary_phone"])
-        else:
-            metric_card("Identity Access", "Protected", "Contact through assigned coordinator")
-    with c3:
-        metric_card("Service Need", patient["service_need"], patient["community_zone"])
-    with c4:
-        metric_card("Current Stage", patient["current_care_stage"], patient["current_status"])
+    render_coordinator_summary(patient, identity_allowed)
 
     team = DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id].copy()
     tasks = st.session_state.tasks_state[st.session_state.tasks_state["patient_id"] == patient_id].copy()
