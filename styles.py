@@ -33,7 +33,7 @@ def inject_css() -> None:
 
         .block-container {
             max-width: 1500px;
-            padding-top: 1.15rem;
+            padding-top: 2.15rem;
             padding-bottom: 3rem;
         }
 
@@ -317,9 +317,51 @@ def inject_css() -> None:
         }
 
         .page-title {
-            margin: 0.2rem 0 0.25rem;
+            margin: 0.65rem 0 0.25rem;
             font-size: 2rem;
             color: var(--ink);
+        }
+
+        .sidebar-profile-card {
+            display: grid;
+            grid-template-columns: 48px 1fr;
+            gap: 0.75rem;
+            align-items: center;
+            padding: 0.9rem;
+            margin-bottom: 1rem;
+            border-radius: 16px;
+            background: linear-gradient(135deg, #f6fbfb, #eef8f7);
+            border: 1px solid var(--line);
+        }
+
+        .sidebar-avatar {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: var(--southlake-blue);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+        }
+
+        .sidebar-profile-card h3 {
+            margin: 0;
+            color: var(--southlake-blue-dark);
+            font-size: 1rem;
+        }
+
+        .sidebar-profile-card p {
+            margin: 0.15rem 0;
+            color: var(--muted);
+            font-size: 0.88rem;
+        }
+
+        .sidebar-profile-card span {
+            color: var(--teal);
+            font-size: 0.78rem;
+            font-weight: 800;
         }
 
         .section-copy {

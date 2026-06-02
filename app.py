@@ -37,6 +37,7 @@ PATIENT_DASHBOARD_HERO_PATH = Path(__file__).parent / "assets" / "hero" / "patie
 ROLE_PAGES = {
     "Patient / Caregiver": [
         "My Care Journey",
+        "My Information",
         "My Appointments",
         "My Referrals",
         "My Care Team",
@@ -192,7 +193,7 @@ def landing_page() -> None:
             </div>
             """
         )
-        if st.button("Access Workforce Portal", width="stretch"):
+        if st.button("Access Workforce Portal", type="primary", width="stretch"):
             st.session_state.entry_mode = "workforce"
             st.rerun()
 
@@ -360,8 +361,19 @@ def role_shell() -> str:
     if st.session_state.nav_page not in options:
         st.session_state.nav_page = options[0]
     with st.sidebar:
-        st.markdown("### Connected Care Hub")
-        st.caption(f"{user['name']} | {user['role']}")
+        initials = "".join(part[0] for part in user["name"].split()[:2]).upper()
+        html(
+            f"""
+            <div class="sidebar-profile-card">
+                <div class="sidebar-avatar">{escape(initials)}</div>
+                <div>
+                    <h3>Connected Care Hub</h3>
+                    <p>{escape(user['name'])}</p>
+                    <span>{escape(user['role'])}</span>
+                </div>
+            </div>
+            """
+        )
         st.radio("Navigation", options, key="nav_page")
         st.divider()
         st.button("Sign out", width="stretch", on_click=sign_out)
@@ -1036,10 +1048,14 @@ def patient_dashboard_page(patient: pd.Series) -> None:
             <div class="patient-dashboard-panel">
                 <h3>Your care journey</h3>
                 {"".join(journey_items)}
-                <button class="patient-secondary-button">View full care journey</button>
             </div>
             """
         )
+        with st.popover("View full care journey"):
+            st.markdown("### Full care journey")
+            st.caption("This is a demo coordination summary, not a full medical record.")
+            events = DATA["timeline"][DATA["timeline"]["patient_id"] == patient["patient_id"]].copy()
+            render_timeline(events)
     with right:
         actions = [
             ("A", "Check upcoming appointments", "See your scheduled visits and reminders"),
@@ -1076,6 +1092,26 @@ def patient_dashboard_page(patient: pd.Series) -> None:
             </div>
             """
         )
+        a1, a2 = st.columns(2)
+        with a1:
+            if st.button("Appointments", key="dash-action-appointments", width="stretch"):
+                st.session_state.pending_nav_page = "My Appointments"
+                st.rerun()
+            if st.button("Services", key="dash-action-services", width="stretch"):
+                st.session_state.pending_nav_page = "Services & Navigation"
+                st.rerun()
+        with a2:
+            if st.button("Referrals", key="dash-action-referrals", width="stretch"):
+                st.session_state.pending_nav_page = "My Referrals"
+                st.rerun()
+            if st.button("Contact team", key="dash-action-contact", width="stretch"):
+                st.session_state.pending_nav_page = "Contact my Coordinator"
+                st.rerun()
+        with st.popover("Request a call"):
+            st.markdown("### Request a call")
+            st.write(f"{patient['assigned_coordinator']} can call the primary contact listed in your profile.")
+            st.info("Mock callback number: 1-877-204-8500")
+            st.button("Confirm call request", key="confirm-dashboard-call")
 
     html(
         """
@@ -1171,12 +1207,23 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
                         <div>{patient_status_badge(appt['status'])}</div>
                     </div>
                     <div class="patient-list-actions">
-                        <span>View details</span>
-                        <span>Ask a question</span>
+                        <span>Details below</span>
                     </div>
                 </div>
                 """
             )
+            a, b = st.columns([0.5, 0.5])
+            with a:
+                with st.popover(f"View details: {appt['appointment_type']}"):
+                    st.write(f"Date: {display_date(appt['appointment_date'])}")
+                    st.write(f"Location: {appt['location']}")
+                    st.write(f"Status: {appt['status']}")
+                    st.info(plain_status_text(appt["status"]))
+            with b:
+                with st.popover(f"Ask about: {appt['appointment_type']}"):
+                    st.text_area("Question", value=f"Can you help me understand the next step for my {appt['appointment_type']}?", key=f"appt-question-{appt['appointment_type']}")
+                    if st.button("Send appointment question", key=f"appt-send-{appt['appointment_type']}"):
+                        st.success("Mock appointment question sent.")
 
 
 def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
@@ -1258,12 +1305,21 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
                         <div>{patient_status_badge(referral['status'])}</div>
                     </div>
                     <div class="patient-list-actions">
-                        <span>Next step</span>
-                        <span>Ask about this</span>
+                        <span>Actions below</span>
                     </div>
                 </div>
                 """
             )
+            a, b = st.columns([0.5, 0.5])
+            with a:
+                with st.popover(f"Next step: {referral['service']}"):
+                    st.write(referral["next_step"])
+                    st.info(plain_status_text(referral["status"]))
+            with b:
+                with st.popover(f"Ask about: {referral['service']}"):
+                    st.text_area("Question", value=f"Can you share an update about my {referral['service']} referral?", key=f"referral-question-{referral['referral_id']}")
+                    if st.button("Send referral question", key=f"referral-send-{referral['referral_id']}"):
+                        st.success("Mock referral question sent.")
 
 
 def patient_contact_page(patient: pd.Series) -> None:
@@ -1287,6 +1343,13 @@ def patient_contact_page(patient: pd.Series) -> None:
             </div>
             """
         )
+        with st.popover("Request a call from Maya"):
+            st.markdown("### Request a callback")
+            st.write("This creates a mock callback request for the demo.")
+            st.text_input("Best phone number", value=patient["primary_phone"])
+            st.selectbox("Best time", ["Morning", "Afternoon", "Evening"])
+            if st.button("Confirm callback request"):
+                st.success("Mock callback request sent to Maya Chen.")
         html(
             """
             <div class="patient-dashboard-panel patient-mini-panel">
@@ -1324,12 +1387,113 @@ def patient_contact_page(patient: pd.Series) -> None:
     html(
         """
         <div class="patient-dashboard-panel">
-            <h3>Recent messages</h3>
+            <h3>Conversation with Maya</h3>
             <div class="patient-message-row"><strong>You</strong><span>Asked for a referral status update.</span><em>Today</em></div>
-            <div class="patient-message-row"><strong>Coordinator</strong><span>Shared that the specialist team is reviewing the referral.</span><em>Yesterday</em></div>
+            <div class="patient-message-row"><strong>Maya Chen</strong><span>Shared that the specialist team is reviewing the referral and that she will request an expected booking window.</span><em>Yesterday</em></div>
+            <div class="patient-message-row"><strong>Maya Chen</strong><span>Confirmed she is your main navigation contact for referral and service questions.</span><em>May 28</em></div>
         </div>
         """
     )
+
+
+def patient_information_page(patient: pd.Series) -> None:
+    section_header("My Information", "Review basic coordination information and request changes to non-medical details.")
+    left, right = st.columns([1.05, 0.95], gap="large")
+    with left:
+        html(
+            f"""
+            <div class="patient-feature-card">
+                <div class="patient-card-label">Profile summary</div>
+                <h2>{escape(patient['full_name'])}</h2>
+                <p>{badge(patient['consent_flags'], status_kind(patient['consent_flags']))} {badge('Coordination profile', 'blue')}</p>
+                <p><strong>Preferred name:</strong> {escape(patient['preferred_name'])}</p>
+                <p><strong>Primary contact:</strong> {escape(patient['primary_contact'])}</p>
+                <p><strong>Phone:</strong> {escape(patient['primary_phone'])}</p>
+                <p><strong>Community zone:</strong> {escape(patient['community_zone'])}</p>
+            </div>
+            """
+        )
+        with st.expander("Request a basic information change"):
+            st.text_input("Preferred name", value=patient["preferred_name"])
+            st.text_input("Best contact phone", value=patient["primary_phone"])
+            st.text_area("What should your coordinator update?", placeholder="Example: Please update my caregiver phone number.")
+            if st.button("Send change request", type="primary"):
+                st.success("Mock request sent to your coordinator for review.")
+    with right:
+        html(
+            """
+            <div class="patient-dashboard-panel">
+                <h3>What can be changed here?</h3>
+                <ul class="patient-check-list">
+                    <li>Preferred name</li>
+                    <li>Contact preference</li>
+                    <li>Caregiver contact details</li>
+                    <li>Accessibility or transportation notes</li>
+                </ul>
+            </div>
+            <div class="patient-dashboard-panel">
+                <h3>Medical information</h3>
+                <p class="muted">Medical record changes are not made in this hub. Your existing care systems remain the source of truth.</p>
+            </div>
+            """
+        )
+
+
+def patient_services_page(patient: pd.Series) -> None:
+    section_header("Services & Navigation", "Find nearby services and support options connected to your care journey.")
+    services = DATA["services"].copy()
+    map_points = pd.DataFrame(
+        [
+            {"service": "Southlake Regional Health Centre", "lat": 44.0592, "lon": -79.4526},
+            {"service": "Heart failure clinic", "lat": 44.0612, "lon": -79.4563},
+            {"service": "Community home care intake", "lat": 44.0488, "lon": -79.4801},
+            {"service": "Transportation support hub", "lat": 44.0667, "lon": -79.4304},
+        ]
+    )
+    left, right = st.columns([0.95, 1.05], gap="large")
+    with left:
+        html(
+            f"""
+            <div class="patient-feature-card">
+                <div class="patient-card-label">Recommended for you</div>
+                <h2>{escape(patient['service_need'])}</h2>
+                <p>Your coordinator can help you understand which services may fit your current care journey.</p>
+                <div>{badge(patient['referral_status'], status_kind(patient['referral_status']))}{badge(patient['assigned_coordinator'], 'blue')}</div>
+            </div>
+            """
+        )
+        support_type = st.selectbox("Filter services", ["All services", "Clinical", "Home & community", "Social support", "Transportation"])
+    with right:
+        html('<div class="patient-dashboard-panel"><h3>Service map</h3><p class="muted">Approximate demo locations around Southlake. No real referral is submitted from this patient view.</p></div>')
+        st.map(map_points.rename(columns={"lat": "latitude", "lon": "longitude"}), latitude="latitude", longitude="longitude", size=80)
+
+    for _, service in services.iterrows():
+        if support_type != "All services":
+            service_text = f"{service['service_type']} {service['service']} {service['contact_pathway']}".lower()
+            if support_type == "Clinical" and "clinical" not in service_text and "clinic" not in service_text and "hospital" not in service_text:
+                continue
+            if support_type == "Home & community" and "home" not in service_text and "community" not in service_text:
+                continue
+            if support_type == "Social support" and "social" not in service_text and "mental" not in service_text:
+                continue
+            if support_type == "Transportation" and "transport" not in service_text:
+                continue
+        html(
+            f"""
+            <div class="service-card">
+                <h3>{escape(service['service'])}</h3>
+                <p>{badge(service['service_type'], 'teal')} {badge(service['availability_status'], status_kind(service['availability_status']))}</p>
+                <p><strong>Best fit:</strong> {escape(service['best_fit_segment'])}</p>
+                <p><strong>How to access:</strong> Ask your coordinator about {escape(service['contact_pathway'])}.</p>
+                <p><strong>Availability:</strong> {escape(service['average_wait'])}</p>
+            </div>
+            """
+        )
+        with st.popover(f"Ask about {service['service']}"):
+            st.write(f"Send a mock question to {patient['assigned_coordinator']} about {service['service']}.")
+            st.text_area("Question", value=f"Can you tell me whether {service['service']} is available for my care journey?", key=f"service-question-{service['service']}")
+            if st.button("Send service question", key=f"service-send-{service['service']}"):
+                st.success("Mock service question sent.")
 
 
 def protected_care_team(patient_id: str) -> pd.DataFrame:
@@ -1544,15 +1708,34 @@ def patient_portal_page(page: str) -> None:
     patient_id = patient["patient_id"]
     if page == "My Care Journey":
         patient_dashboard_page(patient)
+    elif page == "My Information":
+        patient_information_page(patient)
     elif page == "My Appointments":
         patient_appointments_page(patient, patient_id)
     elif page == "My Referrals":
         patient_referrals_page(patient, patient_id)
     elif page == "My Care Team":
         section_header("My Care Team", "People and services involved in helping coordinate care.")
-        st.dataframe(DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id][["name", "role", "organization", "contact"]], width="stretch", hide_index=True)
+        team = DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id].copy()
+        for _, member in team.iterrows():
+            html(
+                f"""
+                <div class="patient-list-card">
+                    <div class="patient-action-icon">{escape(''.join(part[0] for part in str(member['name']).split()[:2]).upper())}</div>
+                    <div>
+                        <h3>{escape(member['name'])}</h3>
+                        <p><strong>{escape(member['role'])}</strong> | {escape(member['organization'])}</p>
+                        <p>{escape(member['contact'])}</p>
+                    </div>
+                    <div class="patient-list-actions"><span>Details below</span></div>
+                </div>
+                """
+            )
+            with st.expander(f"About {member['name']}"):
+                st.write(f"{member['name']} is listed as {member['role']} for this coordination journey.")
+                st.write("For urgent medical concerns, contact your clinical care team or emergency services directly.")
     elif page == "Services & Navigation":
-        service_navigation_page()
+        patient_services_page(patient)
     else:
         patient_contact_page(patient)
 
