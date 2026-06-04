@@ -564,25 +564,54 @@ def care_team_updates_panel(patient: pd.Series) -> None:
     html(f'<div class="content-card partner-updates-card"><h3>Care Team Updates</h3>{rows}</div>')
 
 
+def row_value(row: pd.Series, key: str, default: str = "") -> str:
+    value = row.get(key, default)
+    if pd.isna(value):
+        return default
+    return str(value)
+
+
 def enriched_appointments(patient_id: str) -> pd.DataFrame:
-    return DATA["appointments"][DATA["appointments"]["patient_id"] == patient_id].sort_values("appointment_date").copy()
+    appointments = DATA["appointments"][DATA["appointments"]["patient_id"] == patient_id].sort_values("appointment_date").copy()
+    defaults = {
+        "appointment_time": "Time pending",
+        "follow_up_owner": "Assigned care manager",
+        "next_step_after_appointment": "Confirm the next coordination step after the appointment.",
+        "patient_notified": "No",
+        "appointment_type": "Appointment",
+        "location": "To be confirmed",
+        "status": "Requested",
+    }
+    for column, default in defaults.items():
+        if column not in appointments.columns:
+            appointments[column] = default
+        else:
+            appointments[column] = appointments[column].fillna(default)
+    return appointments
 
 
 def appointment_card(appt: pd.Series, patient_facing: bool = False) -> None:
-    status_text = plain_status_text(appt["status"]) if patient_facing else f"{appt['appointment_type']} {str(appt['status']).lower()}. Follow-up owner: {appt['follow_up_owner']}."
-    notified = "You have been notified" if str(appt["patient_notified"]).lower() == "yes" else "Notification pending"
+    appointment_type = row_value(appt, "appointment_type", "Appointment")
+    status = row_value(appt, "status", "Requested")
+    appointment_time = row_value(appt, "appointment_time", "Time pending")
+    location = row_value(appt, "location", "To be confirmed")
+    owner = row_value(appt, "follow_up_owner", "Assigned care manager")
+    next_step = row_value(appt, "next_step_after_appointment", "Confirm the next coordination step after the appointment.")
+    patient_notified = row_value(appt, "patient_notified", "No")
+    status_text = plain_status_text(status) if patient_facing else f"{appointment_type} {status.lower()}. Follow-up owner: {owner}."
+    notified = "You have been notified" if patient_notified.lower() == "yes" else "Notification pending"
     if not patient_facing:
-        notified = f"Patient notified: {appt['patient_notified']}"
+        notified = f"Patient notified: {patient_notified}"
     html(
         f"""
         <div class="appointment-visibility-card">
             <div class="patient-card-label">Appointment visibility</div>
-            <h3>{escape(appt['appointment_type'])}</h3>
-            <p>{badge(appt['status'], status_kind(appt['status']))}{badge(notified, status_kind(appt['patient_notified']))}</p>
-            <p><strong>Date / time:</strong> {escape(display_date(appt['appointment_date']))} at {escape(str(appt['appointment_time']))}</p>
-            <p><strong>Location:</strong> {escape(appt['location'])}</p>
-            <p><strong>Follow-up owner:</strong> {escape(appt['follow_up_owner'])}</p>
-            <p><strong>Next step after appointment:</strong> {escape(appt['next_step_after_appointment'])}</p>
+            <h3>{escape(appointment_type)}</h3>
+            <p>{badge(status, status_kind(status))}{badge(notified, status_kind(patient_notified))}</p>
+            <p><strong>Date / time:</strong> {escape(display_date(appt['appointment_date']))} at {escape(appointment_time)}</p>
+            <p><strong>Location:</strong> {escape(location)}</p>
+            <p><strong>Follow-up owner:</strong> {escape(owner)}</p>
+            <p><strong>Next step after appointment:</strong> {escape(next_step)}</p>
             <p>{escape(status_text)}</p>
         </div>
         """
@@ -1087,26 +1116,119 @@ def kanban_card(row: pd.Series) -> None:
                 st.rerun()
 
 
+def task_priority_rank(priority: str) -> int:
+    return {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}.get(str(priority), 4)
+
+
+def task_summary_tile(label: str, value: int, helper: str, kind: str = "blue") -> None:
+    html(
+        f"""
+        <div class="task-summary-card task-summary-{kind}">
+            <span>{escape(label)}</span>
+            <strong>{value}</strong>
+            <p>{escape(helper)}</p>
+        </div>
+        """
+    )
+
+
+def compact_task_row(row: pd.Series) -> None:
+    due = pd.to_datetime(row["due_date"]).strftime("%b %-d, %Y")
+    html(
+        f"""
+        <div class="task-row-card">
+            <div class="task-row-main">
+                <div class="task-row-title">
+                    <strong>{escape(task_patient_label(row))}</strong>
+                    <span>{badge(row['priority'], risk_kind(row['priority']))}{badge(row['status'], status_kind(row['status']))}</span>
+                </div>
+                <h3>{escape(row['task_type'])}</h3>
+                <p>{escape(row['next_step'])}</p>
+            </div>
+            <div class="task-row-meta">
+                <span>Owner</span>
+                <strong>{escape(row['owner'])}</strong>
+                <span>Due</span>
+                <strong>{escape(due)}</strong>
+            </div>
+        </div>
+        """
+    )
+    with st.popover("Actions", use_container_width=False):
+        st.caption(f"Task {row['task_id']} | {task_patient_label(row)}")
+        for action in ["Mark complete", "Reassign to me", "Add note"]:
+            if st.button(action, key=f"compact-{action}-{row['task_id']}", width="stretch"):
+                task_action(row["task_id"], action)
+                st.rerun()
+
+
 def coordination_tasks_page() -> None:
     section_header(
         "Coordination Tasks",
         "A professional work board for non-clinical coordination actions.",
     )
-    tasks = st.session_state.tasks_state
-    lanes = [
-        ("Critical", tasks[(tasks["priority"].eq("Critical")) & (tasks["status"].ne("Completed"))]),
-        ("Due Soon", tasks[(tasks["priority"].isin(["High", "Medium"])) & (tasks["status"].eq("Open"))]),
-        ("In Progress", tasks[tasks["status"].eq("In progress")]),
-        ("Completed", tasks[tasks["status"].eq("Completed")]),
-    ]
-    cols = st.columns(4, gap="medium")
-    for col, (title, group) in zip(cols, lanes):
-        with col:
-            html(f'<div class="kanban-column"><h3>{escape(title)} ({len(group)})</h3></div>')
-            if group.empty:
-                st.caption("No tasks in this lane.")
-            for _, row in group.sort_values("due_date").iterrows():
-                kanban_card(row)
+    tasks = st.session_state.tasks_state.copy()
+    tasks["due_date"] = pd.to_datetime(tasks["due_date"])
+    today = pd.Timestamp("2026-06-04")
+    active = tasks[tasks["status"].ne("Completed")].copy()
+    overdue = active[active["due_date"] < today]
+    due_week = active[active["due_date"].between(today, today + pd.Timedelta(days=7))]
+
+    a, b, c, d = st.columns(4, gap="medium")
+    with a:
+        task_summary_tile("Critical", int(active["priority"].eq("Critical").sum()), "Highest priority items", "red")
+    with b:
+        task_summary_tile("Overdue", len(overdue), "Need action now", "amber")
+    with c:
+        task_summary_tile("Due this week", len(due_week), "Upcoming coordination work", "blue")
+    with d:
+        task_summary_tile("In progress", int(tasks["status"].eq("In progress").sum()), "Already being handled", "green")
+
+    html(
+        """
+        <div class="task-toolbar-card">
+            <strong>Task worklist</strong>
+            <span>Use the filters below to narrow the board without scrolling through every lane.</span>
+        </div>
+        """
+    )
+    search_col, view_col, priority_col = st.columns([1.25, 1, 1], gap="medium")
+    with search_col:
+        query = st.text_input("Search tasks", placeholder="Search coordination ID, owner, task, or next step")
+    with view_col:
+        view = st.radio("Task view", ["Needs attention", "All active", "Completed"], horizontal=True)
+    with priority_col:
+        priority_filter = st.multiselect(
+            "Priority",
+            ["Critical", "High", "Medium", "Low"],
+            default=["Critical", "High", "Medium", "Low"],
+        )
+
+    filtered = tasks.copy()
+    if view == "Needs attention":
+        filtered = filtered[
+            (filtered["status"].ne("Completed"))
+            & ((filtered["priority"].isin(["Critical", "High"])) | (filtered["due_date"] <= today + pd.Timedelta(days=7)))
+        ]
+    elif view == "All active":
+        filtered = filtered[filtered["status"].ne("Completed")]
+    else:
+        filtered = filtered[filtered["status"].eq("Completed")]
+
+    if priority_filter:
+        filtered = filtered[filtered["priority"].isin(priority_filter)]
+    if query:
+        haystack = filtered[["coordination_id", "owner", "task_type", "next_step", "status"]].astype(str).agg(" ".join, axis=1)
+        filtered = filtered[haystack.str.contains(query, case=False, na=False)]
+
+    if filtered.empty:
+        st.info("No tasks match the current filters.")
+        return
+
+    filtered = filtered.assign(priority_rank=filtered["priority"].map(task_priority_rank)).sort_values(["priority_rank", "due_date"])
+    st.caption(f"Showing {len(filtered)} task{'s' if len(filtered) != 1 else ''}.")
+    for _, row in filtered.iterrows():
+        compact_task_row(row)
 
 
 SERVICE_LOCATIONS = {
@@ -1194,7 +1316,15 @@ def service_navigation_page() -> None:
             </div>
             """
         )
-        selected_category = st.selectbox("Filter services", categories)
+        html(
+            """
+            <div class="service-filter-callout">
+                <strong>Filter service directory</strong>
+                <span>Select a service type before routing or adding a partner.</span>
+            </div>
+            """
+        )
+        selected_category = st.radio("Service type", categories, horizontal=True, label_visibility="collapsed")
         if st.session_state.user["role"] == "Care Coordinator":
             add_service_form()
     with right:
@@ -1205,6 +1335,7 @@ def service_navigation_page() -> None:
         services = services[services.apply(service_category, axis=1).eq(selected_category)]
 
     st.markdown("### Service directory")
+    st.caption(f"Showing {len(services)} service{'s' if len(services) != 1 else ''} for {selected_category}.")
     for _, service in services.iterrows():
         html(
             f"""
@@ -1530,22 +1661,28 @@ def patient_status_badge(status: str) -> str:
 
 def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
     section_header("My Appointments", "Upcoming visits and check-ins, shown in plain language.")
-    appointments = DATA["appointments"][DATA["appointments"]["patient_id"] == patient_id].sort_values("appointment_date").copy()
+    appointments = enriched_appointments(patient_id)
     next_appt = appointments.iloc[0] if not appointments.empty else None
 
     top_left, top_right = st.columns([1.05, 0.95], gap="large")
     with top_left:
         if next_appt is not None:
+            next_type = row_value(next_appt, "appointment_type", "Appointment")
+            next_status = row_value(next_appt, "status", "Requested")
+            next_time = row_value(next_appt, "appointment_time", "Time pending")
+            next_location = row_value(next_appt, "location", "To be confirmed")
+            next_owner = row_value(next_appt, "follow_up_owner", patient["assigned_coordinator"])
+            next_after = row_value(next_appt, "next_step_after_appointment", "Confirm the next coordination step after the appointment.")
             html(
                 f"""
                 <div class="patient-feature-card appointment-feature-card">
                     <div class="patient-card-label">Next appointment</div>
-                    <h2>{escape(next_appt['appointment_type'])}</h2>
-                    <p>{escape(display_date(next_appt['appointment_date']))} at {escape(str(next_appt['appointment_time']))} | {escape(next_appt['location'])}</p>
-                    <div>{patient_status_badge(next_appt['status'])}</div>
-                    <p>{escape(plain_status_text(next_appt['status']))}</p>
-                    <p><strong>Follow-up owner:</strong> {escape(next_appt['follow_up_owner'])}</p>
-                    <p><strong>After this:</strong> {escape(next_appt['next_step_after_appointment'])}</p>
+                    <h2>{escape(next_type)}</h2>
+                    <p>{escape(display_date(next_appt['appointment_date']))} at {escape(next_time)} | {escape(next_location)}</p>
+                    <div>{patient_status_badge(next_status)}</div>
+                    <p>{escape(plain_status_text(next_status))}</p>
+                    <p><strong>Follow-up owner:</strong> {escape(next_owner)}</p>
+                    <p><strong>After this:</strong> {escape(next_after)}</p>
                     <p><strong>Shared visibility:</strong> {escape(patient['assigned_coordinator'])} has this appointment update.</p>
                 </div>
                 """
@@ -1584,6 +1721,13 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
         html('<div class="patient-dashboard-panel"><p class="muted">No upcoming appointments are listed yet.</p></div>')
     else:
         for _, appt in appointments.iterrows():
+            appt_type = row_value(appt, "appointment_type", "Appointment")
+            appt_status = row_value(appt, "status", "Requested")
+            appt_time = row_value(appt, "appointment_time", "Time pending")
+            appt_location = row_value(appt, "location", "To be confirmed")
+            appt_owner = row_value(appt, "follow_up_owner", patient["assigned_coordinator"])
+            appt_after = row_value(appt, "next_step_after_appointment", "Confirm the next coordination step after the appointment.")
+            appt_notified = row_value(appt, "patient_notified", "No")
             html(
                 f"""
                 <div class="patient-list-card">
@@ -1592,13 +1736,13 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
                         <strong>{pd.to_datetime(appt['appointment_date']).day}</strong>
                     </div>
                     <div>
-                        <h3>{escape(appt['appointment_type'])}</h3>
-                        <p>{escape(str(appt['appointment_time']))} | {escape(appt['location'])}</p>
-                        <p>{escape(plain_status_text(appt['status']))}</p>
-                        <p><strong>Follow-up owner:</strong> {escape(appt['follow_up_owner'])}</p>
-                        <p><strong>After this:</strong> {escape(appt['next_step_after_appointment'])}</p>
-                        <p><strong>Notification:</strong> {escape(str(appt['patient_notified']))}</p>
-                        <div>{patient_status_badge(appt['status'])}</div>
+                        <h3>{escape(appt_type)}</h3>
+                        <p>{escape(appt_time)} | {escape(appt_location)}</p>
+                        <p>{escape(plain_status_text(appt_status))}</p>
+                        <p><strong>Follow-up owner:</strong> {escape(appt_owner)}</p>
+                        <p><strong>After this:</strong> {escape(appt_after)}</p>
+                        <p><strong>Notification:</strong> {escape(appt_notified)}</p>
+                        <div>{patient_status_badge(appt_status)}</div>
                     </div>
                     <div class="patient-list-actions">
                         <span>Details below</span>
@@ -1608,19 +1752,19 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
             )
             a, b = st.columns([0.5, 0.5])
             with a:
-                with st.popover(f"View details: {appt['appointment_type']}"):
+                with st.popover(f"View details: {appt_type}"):
                     st.write(f"Date: {display_date(appt['appointment_date'])}")
-                    st.write(f"Time: {appt['appointment_time']}")
-                    st.write(f"Location: {appt['location']}")
-                    st.write(f"Status: {appt['status']}")
-                    st.write(f"Follow-up owner: {appt['follow_up_owner']}")
-                    st.write(f"Next step after appointment: {appt['next_step_after_appointment']}")
-                    st.write(f"Patient notified: {appt['patient_notified']}")
-                    st.info(plain_status_text(appt["status"]))
+                    st.write(f"Time: {appt_time}")
+                    st.write(f"Location: {appt_location}")
+                    st.write(f"Status: {appt_status}")
+                    st.write(f"Follow-up owner: {appt_owner}")
+                    st.write(f"Next step after appointment: {appt_after}")
+                    st.write(f"Patient notified: {appt_notified}")
+                    st.info(plain_status_text(appt_status))
             with b:
-                with st.popover(f"Ask about: {appt['appointment_type']}"):
-                    st.text_area("Question", value=f"Can you help me understand the next step for my {appt['appointment_type']}?", key=f"appt-question-{appt['appointment_type']}")
-                    if st.button("Send appointment question", key=f"appt-send-{appt['appointment_type']}"):
+                with st.popover(f"Ask about: {appt_type}"):
+                    st.text_area("Question", value=f"Can you help me understand the next step for my {appt_type}?", key=f"appt-question-{appt_type}")
+                    if st.button("Send appointment question", key=f"appt-send-{appt_type}"):
                         st.success("Mock appointment question sent.")
 
 

@@ -1602,6 +1602,152 @@ def inject_css() -> None:
             font-size: 0.88rem;
         }
 
+        .task-summary-card {
+            background: #ffffff;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 1rem;
+            min-height: 126px;
+            box-shadow: 0 12px 28px rgba(7, 63, 90, 0.06);
+            border-top: 4px solid var(--southlake-blue);
+        }
+
+        .task-summary-card span {
+            display: block;
+            color: var(--muted);
+            font-size: 0.78rem;
+            font-weight: 850;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .task-summary-card strong {
+            display: block;
+            color: var(--southlake-blue-dark);
+            font-size: 2rem;
+            line-height: 1.1;
+            margin-top: 0.35rem;
+        }
+
+        .task-summary-card p {
+            color: var(--muted);
+            margin: 0.45rem 0 0;
+            font-weight: 650;
+        }
+
+        .task-summary-red {
+            border-top-color: #b84e52;
+        }
+
+        .task-summary-amber {
+            border-top-color: #bd8b24;
+        }
+
+        .task-summary-green {
+            border-top-color: #2f8b68;
+        }
+
+        .task-toolbar-card {
+            margin: 1.25rem 0 0.7rem;
+            background: linear-gradient(135deg, #ffffff, #eef9fb);
+            border: 1px solid #cfe4ea;
+            border-radius: 14px;
+            padding: 1rem 1.1rem;
+            box-shadow: 0 10px 22px rgba(7, 63, 90, 0.05);
+        }
+
+        .task-toolbar-card strong {
+            display: block;
+            color: var(--southlake-blue-dark);
+            font-size: 1.05rem;
+        }
+
+        .task-toolbar-card span {
+            color: var(--muted);
+            font-weight: 650;
+        }
+
+        .task-row-card {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 210px;
+            gap: 1rem;
+            align-items: stretch;
+            background: #ffffff;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 1rem;
+            margin-top: 0.75rem;
+            box-shadow: 0 10px 24px rgba(7, 63, 90, 0.045);
+        }
+
+        .task-row-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .task-row-title strong,
+        .task-row-main h3 {
+            color: var(--southlake-blue-dark);
+        }
+
+        .task-row-main h3 {
+            margin: 0.55rem 0 0.35rem;
+            font-size: 1.05rem;
+        }
+
+        .task-row-main p {
+            color: var(--muted);
+            margin: 0;
+            line-height: 1.45;
+        }
+
+        .task-row-meta {
+            display: grid;
+            grid-template-columns: 1fr;
+            align-content: center;
+            background: #f6fafb;
+            border: 1px solid #dcecf0;
+            border-radius: 12px;
+            padding: 0.75rem;
+        }
+
+        .task-row-meta span {
+            color: var(--muted);
+            font-size: 0.72rem;
+            font-weight: 850;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .task-row-meta strong {
+            color: var(--southlake-blue-dark);
+            margin-bottom: 0.5rem;
+        }
+
+        .service-filter-callout {
+            margin: 1.05rem 0 0.45rem;
+            background: #eaf7fa;
+            border: 1px solid #bcdfe8;
+            border-left: 5px solid var(--southlake-blue);
+            border-radius: 14px;
+            padding: 0.9rem 1rem;
+            box-shadow: 0 10px 22px rgba(7, 63, 90, 0.05);
+        }
+
+        .service-filter-callout strong {
+            display: block;
+            color: var(--southlake-blue-dark);
+            font-size: 1rem;
+        }
+
+        .service-filter-callout span {
+            color: var(--muted);
+            font-weight: 650;
+        }
+
         .activity-item {
             border-bottom: 1px solid var(--line);
             padding: 0.7rem 0;
@@ -1696,6 +1842,10 @@ def inject_css() -> None:
             .registry-badges {
                 text-align: left;
                 max-width: 100%;
+            }
+
+            .task-row-card {
+                grid-template-columns: 1fr;
             }
         }
         </style>
