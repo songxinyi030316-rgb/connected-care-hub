@@ -1165,6 +1165,50 @@ def inject_css() -> None:
             font-size: 0.86rem;
         }
 
+        .recommendation-card,
+        .appointment-visibility-card {
+            background: linear-gradient(135deg, #ffffff, #f6fbfb);
+            border: 1px solid rgba(215, 228, 234, 0.95);
+            border-radius: 18px;
+            padding: 1rem;
+            box-shadow: 0 12px 26px rgba(7, 63, 90, 0.055);
+            margin-bottom: 1rem;
+        }
+
+        .recommendation-card h3,
+        .appointment-visibility-card h3 {
+            margin: 0 0 0.45rem;
+            color: var(--southlake-blue-dark);
+            font-size: 1.08rem;
+        }
+
+        .recommendation-card p,
+        .appointment-visibility-card p {
+            color: var(--muted);
+            margin: 0.35rem 0;
+        }
+
+        .morning-priority-row,
+        .partner-update-row {
+            display: grid;
+            grid-template-columns: 128px 1fr;
+            gap: 0.85rem;
+            align-items: start;
+            border-top: 1px solid var(--line);
+            padding: 0.75rem 0;
+            color: var(--muted);
+        }
+
+        .morning-priority-row:first-of-type,
+        .partner-update-row:first-of-type {
+            border-top: 0;
+        }
+
+        .morning-priority-row strong,
+        .partner-update-row strong {
+            color: var(--southlake-blue-dark);
+        }
+
         .badge {
             display: inline-flex;
             align-items: center;
@@ -1507,6 +1551,22 @@ def inject_css() -> None:
         .timeline-detail {
             color: var(--muted);
             margin-top: 0.16rem;
+        }
+
+        .timeline-ownership {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem 0.75rem;
+            margin-top: 0.45rem;
+        }
+
+        .timeline-ownership span {
+            background: #f3fbfc;
+            border: 1px solid #d2e7ed;
+            border-radius: 999px;
+            color: var(--muted);
+            padding: 0.28rem 0.62rem;
+            font-size: 0.8rem;
         }
 
         .kanban-column {

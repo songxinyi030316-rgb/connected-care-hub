@@ -367,11 +367,11 @@ CARE_TEAM = [
 
 
 APPOINTMENTS = [
-    {"patient_id": "P-1001", "appointment_date": "2026-06-03", "appointment_type": "Cardiology intake review", "location": "Heart failure clinic", "status": "Requested"},
-    {"patient_id": "P-1002", "appointment_date": "2026-05-31", "appointment_type": "Home nursing check-in", "location": "Home care", "status": "Confirmed"},
-    {"patient_id": "P-1004", "appointment_date": "2026-06-02", "appointment_type": "Virtual cardiology appointment", "location": "Virtual care", "status": "Booked"},
-    {"patient_id": "P-1007", "appointment_date": "2026-06-05", "appointment_type": "Community support navigation", "location": "Phone", "status": "Pending transportation"},
-    {"patient_id": "P-1012", "appointment_date": "2026-06-04", "appointment_type": "Specialist intake callback", "location": "Heart failure clinic", "status": "Awaiting confirmation"},
+    {"patient_id": "P-1001", "appointment_date": "2026-06-03", "appointment_time": "10:30 AM", "appointment_type": "Cardiology intake review", "location": "Heart failure clinic", "status": "Requested", "follow_up_owner": "Maya Chen", "next_step_after_appointment": "Confirm booking window and notify family", "patient_notified": "No"},
+    {"patient_id": "P-1002", "appointment_date": "2026-05-31", "appointment_time": "2:00 PM", "appointment_type": "Home nursing check-in", "location": "Home care", "status": "Confirmed", "follow_up_owner": "Jonah Patel", "next_step_after_appointment": "Confirm weekend coverage plan", "patient_notified": "Yes"},
+    {"patient_id": "P-1004", "appointment_date": "2026-06-02", "appointment_time": "9:15 AM", "appointment_type": "Virtual cardiology appointment", "location": "Virtual care", "status": "Booked", "follow_up_owner": "Sofia Ahmed", "next_step_after_appointment": "Send virtual visit instructions", "patient_notified": "Yes"},
+    {"patient_id": "P-1007", "appointment_date": "2026-06-05", "appointment_time": "1:30 PM", "appointment_type": "Community support navigation", "location": "Phone", "status": "Pending transportation", "follow_up_owner": "Maya Chen", "next_step_after_appointment": "Confirm transportation option before call", "patient_notified": "In progress"},
+    {"patient_id": "P-1012", "appointment_date": "2026-06-04", "appointment_time": "11:45 AM", "appointment_type": "Specialist intake callback", "location": "Heart failure clinic", "status": "Awaiting confirmation", "follow_up_owner": "Maya Chen", "next_step_after_appointment": "Escalate if response window is missed", "patient_notified": "No"},
 ]
 
 
@@ -407,6 +407,7 @@ SERVICES = [
     {"service": "Mental health support", "service_type": "Community support", "eligibility": "Patients or caregivers needing counselling or coping support", "referral_requirement": "Self-referral or coordinator referral accepted", "contact_pathway": "Regional mental health access line", "availability_status": "Limited capacity", "average_wait": "2-3 weeks", "best_fit_segment": "3A, Palliative"},
     {"service": "Social support", "service_type": "Community support", "eligibility": "Patients with financial, food, housing, caregiver, or isolation needs", "referral_requirement": "Coordinator referral recommended", "contact_pathway": "Community services directory", "availability_status": "Available", "average_wait": "Same week", "best_fit_segment": "3AB, Palliative"},
     {"service": "Transportation support", "service_type": "Community support", "eligibility": "Patients with travel barriers to appointments or treatments", "referral_requirement": "Coordinator request and eligibility confirmation", "contact_pathway": "Community transportation partners", "availability_status": "Waitlist", "average_wait": "Variable by route", "best_fit_segment": "3A, Palliative"},
+    {"service": "Community Clinic", "service_type": "Community clinic", "eligibility": "Patients needing local follow-up, education, or community-based check-ins", "referral_requirement": "Care manager routing or clinic referral pathway", "contact_pathway": "Community clinic coordination desk", "availability_status": "Available", "average_wait": "3-5 business days", "best_fit_segment": "3A, 3AB"},
 ]
 
 
@@ -567,5 +568,35 @@ def load_data() -> dict[str, pd.DataFrame]:
             on="patient_id",
             how="left",
         )
+    timeline = frames["timeline"]
+    if "owner" not in timeline.columns:
+        timeline["owner"] = timeline["event_type"].map(
+            {
+                "Referral": "Central intake",
+                "Assessment": "Source clinical team",
+                "Coordination": "Care Manager / Navigator",
+                "Appointment": "Assigned care manager",
+                "Follow-up": "Assigned care manager",
+                "Service": "Service partner",
+                "Gap": "Navigation intake",
+                "Delay": "Referral intake",
+                "Barrier": "Care Manager / Navigator",
+            }
+        ).fillna("Connected Care Hub")
+    if "next_step" not in timeline.columns:
+        timeline["next_step"] = timeline["event_type"].map(
+            {
+                "Referral": "Review referral package",
+                "Assessment": "Confirm coordination summary is visible",
+                "Coordination": "Track next transition and update patient/family",
+                "Appointment": "Notify patient and confirm transportation if needed",
+                "Follow-up": "Assign owner for next contact",
+                "Service": "Confirm activation status with partner",
+                "Gap": "Assign accountable care manager",
+                "Delay": "Escalate intake queue and document response window",
+                "Barrier": "Confirm support option and update care team",
+            }
+        ).fillna("Document next coordination action")
+    frames["timeline"] = timeline
     frames["audit_logs"] = normalize_audit_logs(patients, frames["audit_logs"])
     return frames

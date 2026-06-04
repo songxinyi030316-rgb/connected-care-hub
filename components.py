@@ -109,6 +109,16 @@ def render_timeline(events: pd.DataFrame) -> None:
         return
     rows = []
     for _, event in events.sort_values("event_date").iterrows():
+        owner = event.get("owner", "")
+        next_step = event.get("next_step", "")
+        ownership = ""
+        if owner or next_step:
+            ownership = f"""
+                    <div class="timeline-ownership">
+                        <span><strong>Owner:</strong> {escape(str(owner))}</span>
+                        <span><strong>Next step:</strong> {escape(str(next_step))}</span>
+                    </div>
+            """
         rows.append(
             f"""
             <div class="timeline-row">
@@ -117,6 +127,7 @@ def render_timeline(events: pd.DataFrame) -> None:
                     <div class="timeline-meta">{escape(display_date(event['event_date']))} | {escape(event['source_system'])}</div>
                     <div class="timeline-title">{escape(event['event_title'])}</div>
                     <div class="timeline-detail">{escape(event['event_detail'])}</div>
+                    {ownership}
                 </div>
             </div>
             """

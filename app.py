@@ -116,6 +116,8 @@ def init_state() -> None:
         st.session_state.audit_logs_state = cached_data()["audit_logs"].copy()
     elif "coordination_id" not in st.session_state.audit_logs_state.columns:
         st.session_state.audit_logs_state = cached_data()["audit_logs"].copy()
+    if "services_state" not in st.session_state:
+        st.session_state.services_state = cached_data()["services"].copy()
 
 
 init_state()
@@ -130,9 +132,9 @@ def image_data_uri(path: Path) -> str:
 
 
 def demo_credentials(mode: str) -> str:
-    roles = ["Patient / Caregiver"] if mode == "patient" else WORKFORCE_ROLES
+    roles = ["Patient / Caregiver"] if mode == "patient" else ["Care Coordinator"]
     lines = [f"{u['role']}: {u['email']} / demo123" for u in USERS if u["role"] in roles]
-    return "<br>".join(escape(line) for line in lines)
+    return "<br>".join(escape(line.replace("Care Coordinator", "Care Manager / Navigator")) for line in lines)
 
 
 def landing_page() -> None:
@@ -165,7 +167,7 @@ def landing_page() -> None:
                     <li>View care journey</li>
                     <li>View appointments</li>
                     <li>Track referrals</li>
-                    <li>Contact coordinator</li>
+                    <li>Contact care manager</li>
                     <li>Find services</li>
                 </ul>
             </div>
@@ -182,7 +184,7 @@ def landing_page() -> None:
                     <span>HC</span>
                 </div>
                 <h2>Healthcare Workforce Portal</h2>
-                <p>For care coordinators, clinicians, specialists, community providers, and system administrators.</p>
+                <p>For care managers, navigators, clinicians, specialists, community providers, and system administrators.</p>
                 <ul class="portal-features">
                     <li>Care coordination</li>
                     <li>Population management</li>
@@ -198,8 +200,20 @@ def landing_page() -> None:
             st.rerun()
 
 
-def sign_in(email: str, password: str, role: str) -> None:
+def visible_role_label(role: str) -> str:
+    return "Care Manager / Navigator" if role == "Care Coordinator" else role
+
+
+def care_manager_label() -> str:
+    return "care manager"
+
+
+def sign_in(email: str, password: str, role: str | None = None, workforce: bool = False) -> None:
     users = DATA["users"]
+    if workforce:
+        role = "Care Coordinator"
+    if role is None:
+        role = "Patient / Caregiver"
     match = users[
         (users["email"].str.lower() == email.lower())
         & (users["password"] == password)
@@ -218,7 +232,7 @@ def portal_login(mode: str) -> None:
     is_patient = mode == "patient"
     title = "Patient & Caregiver Portal" if is_patient else "Healthcare Workforce Portal"
     subtitle = (
-        "A simple place to follow your care journey and contact your coordinator."
+        "A simple place to follow your care journey and contact your care manager."
         if is_patient
         else "Southlake internal coordination, accountability, and navigation workspace."
     )
@@ -246,10 +260,11 @@ def portal_login(mode: str) -> None:
                 role = default_role
                 st.text_input("Portal type", value=role, disabled=True)
             else:
-                role = st.selectbox("Workforce role", WORKFORCE_ROLES)
+                role = "Care Coordinator"
+                st.caption("In production, workforce access and permissions would be assigned through the user account.")
             submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
         if submitted:
-            sign_in(email, password, role)
+            sign_in(email, password, role, workforce=not is_patient)
         with st.expander("View Demo Accounts"):
             st.html(f'<p class="helper">{demo_credentials(mode)}</p>')
         if st.button("Back to portal selection", width="stretch"):
@@ -369,7 +384,7 @@ def role_shell() -> str:
                 <div>
                     <h3>Connected Care Hub</h3>
                     <p>{escape(user['name'])}</p>
-                    <span>{escape(user['role'])}</span>
+                    <span>{escape(visible_role_label(user['role']))}</span>
                 </div>
             </div>
             """,
@@ -475,7 +490,7 @@ def pathway_health() -> None:
     rows = [
         ("Referral intake", 72, "2 delayed responses"),
         ("Assessment", 86, "Strong throughput"),
-        ("Coordinator assignment", 68, "2 patients unassigned"),
+        ("Care manager assignment", 68, "2 patients unassigned"),
         ("Specialist review", 54, "Primary bottleneck"),
         ("Home care activation", 78, "Coverage follow-up pending"),
     ]
@@ -494,22 +509,133 @@ def pathway_health() -> None:
     html(f'<div class="content-card pathway-card">{"".join(html_rows)}</div>')
 
 
+def recommended_next_step(patient: pd.Series, appointments: pd.DataFrame | None = None) -> str:
+    referral_status = str(patient.get("referral_status", "")).lower()
+    current_status = str(patient.get("current_status", "")).lower()
+    assigned = str(patient.get("assigned_coordinator", ""))
+    if assigned == "Unassigned":
+        return "Assign accountable care manager before the next transition."
+    if "delayed" in referral_status or "overdue" in current_status:
+        return "Contact intake queue and update patient/family on expected response window."
+    if appointments is not None and not appointments.empty:
+        appt_statuses = " ".join(appointments["status"].astype(str).str.lower().tolist())
+        if any(term in appt_statuses for term in ["scheduled", "booked", "confirmed"]):
+            return "Confirm patient has appointment details and transportation support if needed."
+        if any(term in appt_statuses for term in ["requested", "awaiting"]):
+            return "Track appointment confirmation and notify patient/family when time is confirmed."
+    if "follow-up" in current_status or "pending" in current_status:
+        return "Assign follow-up owner and document expected next contact."
+    if "submitted" in referral_status:
+        return "Confirm referral package is complete and document expected response window."
+    return str(patient.get("next_action", "Document the next coordination action and responsible owner."))
+
+
+def recommendation_card(patient: pd.Series, appointments: pd.DataFrame | None = None) -> None:
+    html(
+        f"""
+        <div class="recommendation-card">
+            <div class="patient-card-label">Coordination recommendation only</div>
+            <h3>Recommended next step</h3>
+            <p>{escape(recommended_next_step(patient, appointments))}</p>
+        </div>
+        """
+    )
+
+
+def care_team_updates(patient: pd.Series) -> list[tuple[str, str]]:
+    return [
+        ("Cardiology Intake", "Referral package received; expected response window requested."),
+        ("Care Manager", f"{patient['assigned_coordinator']} is tracking the next coordination action."),
+        ("Home Care Team", "Visit status will be updated when partner confirmation is received."),
+        ("Community Partner", "Transportation option can be confirmed if appointment timing requires it."),
+    ]
+
+
+def care_team_updates_panel(patient: pd.Series) -> None:
+    rows = "".join(
+        f"""
+        <div class="partner-update-row">
+            <strong>{escape(source)}</strong>
+            <span>{escape(update)}</span>
+        </div>
+        """
+        for source, update in care_team_updates(patient)
+    )
+    html(f'<div class="content-card partner-updates-card"><h3>Care Team Updates</h3>{rows}</div>')
+
+
+def enriched_appointments(patient_id: str) -> pd.DataFrame:
+    return DATA["appointments"][DATA["appointments"]["patient_id"] == patient_id].sort_values("appointment_date").copy()
+
+
+def appointment_card(appt: pd.Series, patient_facing: bool = False) -> None:
+    status_text = plain_status_text(appt["status"]) if patient_facing else f"{appt['appointment_type']} {str(appt['status']).lower()}. Follow-up owner: {appt['follow_up_owner']}."
+    notified = "You have been notified" if str(appt["patient_notified"]).lower() == "yes" else "Notification pending"
+    if not patient_facing:
+        notified = f"Patient notified: {appt['patient_notified']}"
+    html(
+        f"""
+        <div class="appointment-visibility-card">
+            <div class="patient-card-label">Appointment visibility</div>
+            <h3>{escape(appt['appointment_type'])}</h3>
+            <p>{badge(appt['status'], status_kind(appt['status']))}{badge(notified, status_kind(appt['patient_notified']))}</p>
+            <p><strong>Date / time:</strong> {escape(display_date(appt['appointment_date']))} at {escape(str(appt['appointment_time']))}</p>
+            <p><strong>Location:</strong> {escape(appt['location'])}</p>
+            <p><strong>Follow-up owner:</strong> {escape(appt['follow_up_owner'])}</p>
+            <p><strong>Next step after appointment:</strong> {escape(appt['next_step_after_appointment'])}</p>
+            <p>{escape(status_text)}</p>
+        </div>
+        """
+    )
+
+
 def overview_dashboard(admin: bool = False) -> None:
     patients = st.session_state.patients_state
     tasks = st.session_state.tasks_state
+    visible = visible_patients() if st.session_state.get("user") and st.session_state.user["role"] == "Care Coordinator" and not admin else patients
+    appointments = DATA["appointments"]
     dashboard_hero()
 
-    st.markdown("### Today's Coordination Priorities")
-    critical_referrals = patients[patients["referral_status"].eq("Delayed")]
-    missing = patients[patients["assigned_coordinator"].eq("Unassigned")]
-    escalation = patients[patients["risk_level"].isin(["Critical", "High"]) & patients["current_status"].str.contains("overdue|delayed|needed", case=False)]
+    st.markdown("### Today's Care Manager Priorities" if not admin else "### Today's Coordination Priorities")
+    critical_referrals = visible[visible["referral_status"].eq("Delayed")]
+    missing = visible[visible["assigned_coordinator"].eq("Unassigned")]
+    escalation = visible[visible["risk_level"].isin(["Critical", "High"]) & visible["current_status"].str.contains("overdue|delayed|needed|pending", case=False)]
     a, b, c = st.columns(3)
     with a:
         alert_card("Critical referrals", len(critical_referrals), "Require intake escalation today", "!")
     with b:
-        alert_card("Missing coordinators", len(missing), "Need accountable owner assignment", "+")
+        alert_card("Missing care managers", len(missing), "Need accountable owner assignment", "+")
     with c:
         alert_card("Escalations required", len(escalation), "High-priority coordination signals", "^")
+
+    if not admin:
+        my_ids = set(visible["patient_id"])
+        appts_window = appointments[
+            appointments["patient_id"].isin(my_ids)
+            & appointments["appointment_date"].between(pd.Timestamp("2026-06-01"), pd.Timestamp("2026-06-07"))
+        ]
+        follow_up = visible[visible["current_status"].str.contains("follow-up|pending|overdue|delayed", case=False, na=False)]
+        p1, p2, p3, p4 = st.columns(4)
+        with p1:
+            insight_card("My assigned records", int((visible["assigned_coordinator"] == st.session_state.user["coordinator"]).sum()), "Care manager queue")
+        with p2:
+            insight_card("Appointments this week", len(appts_window), "Visibility after booking")
+        with p3:
+            insight_card("Need follow-up", len(follow_up), "Owner or next action")
+        with p4:
+            insight_card("Partner updates", 4, "New shared signals")
+        priority_rows = []
+        for _, row in visible.head(4).iterrows():
+            appts = enriched_appointments(row["patient_id"])
+            priority_rows.append(
+                f"""
+                <div class="morning-priority-row">
+                    <strong>{escape(row['coordination_id'])}</strong>
+                    <span>{escape(recommended_next_step(row, appts))}</span>
+                </div>
+                """
+            )
+        html(f'<div class="content-card morning-priority-card"><h3>What needs attention this morning</h3>{"".join(priority_rows)}</div>')
 
     st.markdown("### Population Health Overview")
     pop_left, pop_right = st.columns([0.92, 1.08], gap="large")
@@ -524,7 +650,7 @@ def overview_dashboard(admin: bool = False) -> None:
         ("Waiting >14 days", int((patients["last_interaction"] < pd.Timestamp("2026-05-14")).sum()), "Follow-up review needed"),
         ("Referrals without response", len(critical_referrals), "Specialist intake signal"),
         ("Missing next action", int(patients["next_action"].isna().sum()), "Coordination clarity"),
-        ("No assigned coordinator", len(missing), "Accountability gap"),
+        ("No assigned care manager", len(missing), "Accountability gap"),
     ]
     for col, item in zip(insight_cols, insights):
         with col:
@@ -575,7 +701,7 @@ def registry_summary_cards(patients: pd.DataFrame, filtered: pd.DataFrame, role:
             <div class="registry-summary-card">
                 <span>Visible records</span>
                 <strong>{len(filtered)}</strong>
-                <p>{escape(role)} view</p>
+                <p>{escape(visible_role_label(role))} view</p>
             </div>
             <div class="registry-summary-card">
                 <span>Delayed referrals</span>
@@ -583,7 +709,7 @@ def registry_summary_cards(patients: pd.DataFrame, filtered: pd.DataFrame, role:
                 <p>Need follow-up</p>
             </div>
             <div class="registry-summary-card">
-                <span>Missing coordinator</span>
+                <span>Missing care manager</span>
                 <strong>{missing}</strong>
                 <p>Assignment gap</p>
             </div>
@@ -601,7 +727,7 @@ def registry_record_card(patient: pd.Series, role: str) -> None:
     title = patient["full_name"] if role == "Patient / Caregiver" else patient["coordination_id"]
     subtitle_parts = [
         f"Segment {patient['segment']}",
-        patient["assigned_coordinator"],
+        f"Care manager: {patient['assigned_coordinator']}",
         patient["consent_flags"],
     ]
     if can_view_full_identity(patient) and role == "Care Coordinator":
@@ -666,14 +792,14 @@ def registry_page() -> None:
             </div>
             """
         )
-    search = st.text_input("Search by coordination ID or coordinator", placeholder="Search coordination ID, coordinator, or next action")
+    search = st.text_input("Search by coordination ID or care manager", placeholder="Search coordination ID, care manager, or next action")
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         segments = st.multiselect("Segment", sorted(patients["segment"].unique()), default=sorted(patients["segment"].unique()))
     with c2:
         risks = st.multiselect("Risk", ["Critical", "High", "Medium", "Low"], default=["Critical", "High", "Medium", "Low"])
     with c3:
-        coordinators = st.multiselect("Coordinator", sorted(patients["assigned_coordinator"].unique()), default=sorted(patients["assigned_coordinator"].unique()))
+        coordinators = st.multiselect("Care Manager", sorted(patients["assigned_coordinator"].unique()), default=sorted(patients["assigned_coordinator"].unique()))
     with c4:
         statuses = st.multiselect("Status", sorted(patients["referral_status"].unique()), default=sorted(patients["referral_status"].unique()))
 
@@ -754,7 +880,7 @@ def registry_page() -> None:
             "coordination_id": "Coordination ID",
             "segment": "Segment",
             "risk_level": "Risk",
-            "assigned_coordinator": "Coordinator",
+            "assigned_coordinator": "Care Manager",
             "current_care_stage": "Current Stage",
             "current_status": "Service / Coordination Status",
             "service_need": "Service Need",
@@ -812,7 +938,7 @@ def render_coordinator_summary(patient: pd.Series, identity_allowed: bool) -> No
         contact_note = patient["primary_phone"]
     else:
         contact_title = "Protected identity contact"
-        contact_note = "Route through assigned coordinator"
+        contact_note = "Route through assigned care manager"
     initials = "".join(part[0] for part in str(patient["assigned_coordinator"]).split()[:2]).upper()
     items = [
         ("Primary contact", contact_title, contact_note),
@@ -835,7 +961,7 @@ def render_coordinator_summary(patient: pd.Series, identity_allowed: bool) -> No
             <div class="coordinator-owner-card">
                 <div class="coordinator-avatar-large">{escape(initials)}</div>
                 <div>
-                    <div class="patient-card-label">Coordinator Summary</div>
+                    <div class="patient-card-label">Care Manager Summary</div>
                     <h3>{escape(patient['assigned_coordinator'])}</h3>
                     <p>Accountable navigation owner for this coordination record.</p>
                     <div>
@@ -876,7 +1002,7 @@ def patient_detail_page() -> None:
                 {badge(patient['consent_flags'], status_kind(patient['consent_flags']))}
             </div>
             <p><strong>Identity:</strong> {escape(identity_text)}</p>
-            <p><strong>Assigned coordinator:</strong> {escape(patient['assigned_coordinator'])}</p>
+            <p><strong>Assigned care manager:</strong> {escape(patient['assigned_coordinator'])}</p>
         </div>
         """
     )
@@ -884,12 +1010,15 @@ def patient_detail_page() -> None:
     render_coordinator_summary(patient, identity_allowed)
 
     team = DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id].copy()
+    team["role"] = team["role"].replace({"Care Coordinator": "Care Manager / Navigator"})
     tasks = st.session_state.tasks_state[st.session_state.tasks_state["patient_id"] == patient_id].copy()
     referrals = DATA["referrals"][DATA["referrals"]["patient_id"] == patient_id].copy()
+    appointments = enriched_appointments(patient_id)
     interactions = DATA["timeline"][DATA["timeline"]["patient_id"] == patient_id].sort_values("event_date", ascending=False).head(3)
 
     left, right = st.columns([1.15, 0.85], gap="large")
     with left:
+        recommendation_card(patient, appointments)
         st.markdown("### Care Team")
         if not identity_allowed and st.session_state.user["role"] != "Patient / Caregiver":
             team["name"] = team["role"].where(team["role"].ne("Primary caregiver"), "Caregiver contact protected")
@@ -897,6 +1026,8 @@ def patient_detail_page() -> None:
         st.dataframe(team[["name", "role", "organization", "contact"]], width="stretch", hide_index=True)
         st.markdown("### Journey Timeline")
         render_timeline(DATA["timeline"][DATA["timeline"]["patient_id"] == patient_id])
+        st.markdown("### Care Team Updates")
+        care_team_updates_panel(patient)
         st.markdown("### Coordination Gaps")
         content_card("Missing information", escape(patient["missing_information"]), badge("Coordination gap", "amber"))
     with right:
@@ -906,6 +1037,12 @@ def patient_detail_page() -> None:
         if not referrals.empty:
             referrals["submitted_date"] = referrals["submitted_date"].dt.strftime("%Y-%m-%d")
         st.dataframe(referrals[["service", "submitted_date", "status", "owner", "next_step"]], width="stretch", hide_index=True)
+        st.markdown("### Appointment Visibility")
+        if appointments.empty:
+            st.info("No appointment visibility signals are listed for this record.")
+        else:
+            for _, appt in appointments.iterrows():
+                appointment_card(appt, patient_facing=False)
         st.markdown("### Active Tasks")
         if not tasks.empty:
             tasks["due_date"] = tasks["due_date"].dt.strftime("%Y-%m-%d")
@@ -972,17 +1109,108 @@ def coordination_tasks_page() -> None:
                 kanban_card(row)
 
 
+SERVICE_LOCATIONS = {
+    "Heart failure clinic": (44.0612, -79.4563),
+    "Virtual hospital": (44.0561, -79.4512),
+    "Home care": (44.0488, -79.4801),
+    "Palliative support": (44.0694, -79.4388),
+    "Mental health support": (44.0536, -79.4218),
+    "Social support": (44.0715, -79.4688),
+    "Transportation support": (44.0667, -79.4304),
+    "Community Clinic": (44.0438, -79.4632),
+}
+
+
+def service_category(service: pd.Series) -> str:
+    text = f"{service.get('service_type', '')} {service.get('service', '')} {service.get('contact_pathway', '')}".lower()
+    if "virtual" in text:
+        return "Virtual Care"
+    if "transport" in text:
+        return "Transportation"
+    if "home" in text or "community care" in text or "palliative" in text:
+        return "Home & Community"
+    if "social" in text or "mental" in text or "community support" in text:
+        return "Social Support"
+    return "Clinical"
+
+
+def service_map_points(services: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for _, service in services.iterrows():
+        lat, lon = SERVICE_LOCATIONS.get(service["service"], (44.0592, -79.4526))
+        rows.append({"service": service["service"], "latitude": lat, "longitude": lon})
+    return pd.DataFrame(rows)
+
+
+def add_service_form() -> None:
+    with st.expander("+ Add Service / Partner"):
+        with st.form("add_service_partner_form"):
+            name = st.text_input("Service / Organization Name")
+            service_type = st.selectbox("Service Type", ["Clinical", "Home & Community", "Social Support", "Transportation", "Virtual Care"])
+            address = st.text_input("Address / Location")
+            region = st.text_input("City / Region", value="Newmarket")
+            contact = st.text_input("Contact Person")
+            phone_email = st.text_input("Phone / Email")
+            notes = st.text_area("Notes")
+            best_fit = st.selectbox("Best-fit segment", ["3A", "3AB", "3AC", "Palliative", "3A, Palliative", "All segments"])
+            capacity = st.selectbox("Availability / Capacity", ["Available", "Limited capacity", "Waitlist", "By appointment"])
+            submitted = st.form_submit_button("Save service", type="primary")
+        if submitted:
+            if not name:
+                st.warning("Please enter a service or organization name.")
+                return
+            new_row = {
+                "service": name,
+                "service_type": service_type,
+                "eligibility": notes or "Eligibility to be confirmed by care manager.",
+                "referral_requirement": "Care manager referral or partner confirmation",
+                "contact_pathway": f"{contact} | {phone_email} | {address}, {region}",
+                "availability_status": capacity,
+                "average_wait": "Newly added; capacity to be confirmed",
+                "best_fit_segment": best_fit,
+            }
+            st.session_state.services_state = pd.concat(
+                [st.session_state.services_state, pd.DataFrame([new_row])],
+                ignore_index=True,
+            )
+            st.success("Service added to the navigation directory.")
+
+
 def service_navigation_page() -> None:
     section_header(
         "Service Navigation",
         "A service directory and referral routing view for matching patients to available supports.",
     )
-    for _, service in DATA["services"].iterrows():
+    services = st.session_state.services_state.copy()
+    categories = ["All services", "Clinical", "Home & Community", "Social Support", "Transportation", "Virtual Care"]
+    left, right = st.columns([0.95, 1.05], gap="large")
+    with left:
+        html(
+            """
+            <div class="patient-feature-card">
+                <div class="patient-card-label">Workforce navigation</div>
+                <h2>Service and partner directory</h2>
+                <p>Map nearby partner services, capacity signals, and referral pathways for care manager routing.</p>
+            </div>
+            """
+        )
+        selected_category = st.selectbox("Filter services", categories)
+        if st.session_state.user["role"] == "Care Coordinator":
+            add_service_form()
+    with right:
+        html('<div class="patient-dashboard-panel"><h3>Service map</h3><p class="muted">Approximate demo locations around Southlake and community partner sites.</p></div>')
+        st.map(service_map_points(services), latitude="latitude", longitude="longitude", size=82)
+
+    if selected_category != "All services":
+        services = services[services.apply(service_category, axis=1).eq(selected_category)]
+
+    st.markdown("### Service directory")
+    for _, service in services.iterrows():
         html(
             f"""
             <div class="service-card">
                 <h3>{escape(service['service'])}</h3>
-                <p>{badge(service['service_type'], 'teal')} {badge(service['availability_status'], status_kind(service['availability_status']))} {badge('Best fit: ' + service['best_fit_segment'], 'blue')}</p>
+                <p>{badge(service['service_type'], 'teal')} {badge(service['availability_status'], status_kind(service['availability_status']))} {badge('Best fit: ' + service['best_fit_segment'], 'blue')} {badge(service_category(service), 'gray')}</p>
                 <p><strong>Eligibility:</strong> {escape(service['eligibility'])}</p>
                 <p><strong>Referral requirement:</strong> {escape(service['referral_requirement'])}</p>
                 <p><strong>Contact pathway:</strong> {escape(service['contact_pathway'])}</p>
@@ -1015,6 +1243,15 @@ def interoperability_privacy_page() -> None:
             <p>Existing systems remain the source of truth. Full patient identity is not broadly shared through the hub.</p>
             <p>Workforce users see coordination IDs by default. Access is controlled by role, organization, consent, and task context.</p>
             <p>Every access is audit logged. The hub supports coordination without becoming a shared full medical record.</p>
+        </div>
+        """
+    )
+    html(
+        """
+        <div class="content-card">
+            <h3>Future Integrations</h3>
+            <p>Potential integration pathways include Epic and other source EMR systems, referral platforms, community service directories, Ontario 811, virtual care systems, and home care systems.</p>
+            <p>The Hub does not replace these systems; it provides a shared coordination access layer that makes ownership, status, and next steps visible.</p>
         </div>
         """
     )
@@ -1053,7 +1290,7 @@ def ai_assistant_page() -> None:
             f"Purpose: {action}.",
             f"Current stage: {patient['current_care_stage']}.",
             f"Referral status: {patient['referral_status']}.",
-            f"Accountable coordinator: {patient['assigned_coordinator']}.",
+            f"Accountable care manager: {patient['assigned_coordinator']}.",
         ]
         if latest is not None:
             note.append(f"Latest journey event: {latest['event_title']} on {short_date(latest['event_date'])} from {latest['source_system']}.")
@@ -1074,7 +1311,7 @@ def patient_status_explanation(status: str) -> str:
     if str(status).lower() == "delayed":
         return "We are currently waiting for the specialist team to review your referral."
     if "progress" in str(status).lower():
-        return "Your referral is moving forward and your coordinator is tracking the next update."
+        return "Your referral is moving forward and your care manager is tracking the next update."
     if "booked" in str(status).lower():
         return "Your appointment has been booked. Please check your appointments for details."
     return "Your care team is tracking this step and will update you when there is a change."
@@ -1099,8 +1336,8 @@ def patient_friendly_journey(patient: pd.Series) -> list[dict[str, str]]:
         {
             "icon": "C",
             "date": "May 18, 2026",
-            "title": "Coordinator assigned",
-            "text": f"{patient['assigned_coordinator']} has been assigned as your care coordinator.",
+            "title": "Care manager assigned",
+            "text": f"{patient['assigned_coordinator']} has been assigned as your care manager.",
             "state": "done",
         },
         {
@@ -1114,7 +1351,7 @@ def patient_friendly_journey(patient: pd.Series) -> list[dict[str, str]]:
             "icon": "H",
             "date": "Next step",
             "title": "Home care support",
-            "text": "Your coordinator will help connect home or community support if it becomes helpful.",
+            "text": "Your care manager will help connect home or community support if it becomes helpful.",
             "state": "next",
         },
     ]
@@ -1142,9 +1379,9 @@ def patient_dashboard_page(patient: pd.Series) -> None:
             f"""
             <div class="patient-summary-card coordinator-card">
                 <div>
-                    <div class="patient-card-label">Your coordinator</div>
+                    <div class="patient-card-label">Your care manager</div>
                     <h3>{escape(patient['assigned_coordinator'])}</h3>
-                    <p>Care Coordinator</p>
+                    <p>Care Manager / Navigator</p>
                 </div>
                 <div class="coordinator-avatar">MC</div>
             </div>
@@ -1158,8 +1395,8 @@ def patient_dashboard_page(patient: pd.Series) -> None:
             f"""
             <div class="patient-summary-card next-step-card">
                 <div class="patient-card-label">Next step</div>
-                <h3>{escape(patient['next_action'])}</h3>
-                <p>We will update this as plans move forward.</p>
+                <h3>{escape(recommended_next_step(patient, enriched_appointments(patient['patient_id'])))}</h3>
+                <p>Maya has been notified and is following up.</p>
             </div>
             """
         )
@@ -1235,7 +1472,7 @@ def patient_dashboard_page(patient: pd.Series) -> None:
                 <div class="patient-support-box">
                     <div>
                         <strong>Questions about your care?</strong>
-                        <p>We're here to help. Contact your coordinator anytime.</p>
+                        <p>We're here to help. Contact your care manager anytime.</p>
                         <div class="patient-support-actions"><span>Phone</span><span>Message</span></div>
                     </div>
                     <div class="support-icon">?</div>
@@ -1277,13 +1514,13 @@ def patient_dashboard_page(patient: pd.Series) -> None:
 def plain_status_text(status: str) -> str:
     text = str(status).lower()
     if "delayed" in text:
-        return "We are waiting for the specialist team to review this request. Your coordinator is following up."
+        return "We are waiting for the specialist team to review this request. Your care manager has received this update and is following up."
     if "requested" in text or "awaiting" in text:
-        return "This is being requested. Your coordinator will share the confirmed time when it is available."
+        return "Your appointment is being requested. Maya will update you when the time is confirmed."
     if "confirmed" in text or "booked" in text:
         return "This is confirmed. Please follow any instructions from your care team."
     if "progress" in text or "submitted" in text:
-        return "This step is moving forward and your coordinator is tracking the next update."
+        return "This step is moving forward and your care manager is tracking the next update."
     return "Your care team is tracking this and will update you when there is a change."
 
 
@@ -1304,9 +1541,12 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
                 <div class="patient-feature-card appointment-feature-card">
                     <div class="patient-card-label">Next appointment</div>
                     <h2>{escape(next_appt['appointment_type'])}</h2>
-                    <p>{escape(display_date(next_appt['appointment_date']))} at {escape(next_appt['location'])}</p>
+                    <p>{escape(display_date(next_appt['appointment_date']))} at {escape(str(next_appt['appointment_time']))} | {escape(next_appt['location'])}</p>
                     <div>{patient_status_badge(next_appt['status'])}</div>
                     <p>{escape(plain_status_text(next_appt['status']))}</p>
+                    <p><strong>Follow-up owner:</strong> {escape(next_appt['follow_up_owner'])}</p>
+                    <p><strong>After this:</strong> {escape(next_appt['next_step_after_appointment'])}</p>
+                    <p><strong>Shared visibility:</strong> {escape(patient['assigned_coordinator'])} has this appointment update.</p>
                 </div>
                 """
             )
@@ -1316,7 +1556,7 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
                 <div class="patient-feature-card appointment-feature-card">
                     <div class="patient-card-label">Next appointment</div>
                     <h2>No appointments scheduled</h2>
-                    <p>Your coordinator will contact you when a visit or check-in is added.</p>
+                    <p>Your care manager will contact you when a visit or check-in is added.</p>
                 </div>
                 """
             )
@@ -1325,7 +1565,7 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
             f"""
             <div class="patient-dashboard-panel patient-mini-panel">
                 <h3>Need help with an appointment?</h3>
-                <p>Your coordinator can help with timing, virtual visit instructions, transportation questions, and who to contact if plans change.</p>
+                <p>Your care manager can help with timing, virtual visit instructions, transportation questions, and who to contact if plans change.</p>
                 <div class="patient-support-actions"><span>Message {escape(patient['assigned_coordinator'].split()[0])}</span><span>Request a call</span></div>
             </div>
             <div class="patient-dashboard-panel patient-mini-panel">
@@ -1333,7 +1573,7 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
                 <ul class="patient-check-list">
                     <li>Write down questions you want to ask.</li>
                     <li>Confirm whether the visit is in person, phone, or virtual.</li>
-                    <li>Tell your coordinator if transportation is a concern.</li>
+                    <li>Tell your care manager if transportation is a concern.</li>
                 </ul>
             </div>
             """
@@ -1353,8 +1593,11 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
                     </div>
                     <div>
                         <h3>{escape(appt['appointment_type'])}</h3>
-                        <p>{escape(appt['location'])}</p>
+                        <p>{escape(str(appt['appointment_time']))} | {escape(appt['location'])}</p>
                         <p>{escape(plain_status_text(appt['status']))}</p>
+                        <p><strong>Follow-up owner:</strong> {escape(appt['follow_up_owner'])}</p>
+                        <p><strong>After this:</strong> {escape(appt['next_step_after_appointment'])}</p>
+                        <p><strong>Notification:</strong> {escape(str(appt['patient_notified']))}</p>
                         <div>{patient_status_badge(appt['status'])}</div>
                     </div>
                     <div class="patient-list-actions">
@@ -1367,8 +1610,12 @@ def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
             with a:
                 with st.popover(f"View details: {appt['appointment_type']}"):
                     st.write(f"Date: {display_date(appt['appointment_date'])}")
+                    st.write(f"Time: {appt['appointment_time']}")
                     st.write(f"Location: {appt['location']}")
                     st.write(f"Status: {appt['status']}")
+                    st.write(f"Follow-up owner: {appt['follow_up_owner']}")
+                    st.write(f"Next step after appointment: {appt['next_step_after_appointment']}")
+                    st.write(f"Patient notified: {appt['patient_notified']}")
                     st.info(plain_status_text(appt["status"]))
             with b:
                 with st.popover(f"Ask about: {appt['appointment_type']}"):
@@ -1391,6 +1638,7 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
                 <p>Submitted {escape(display_date(active['submitted_date']))}</p>
                 <div>{patient_status_badge(active['status'])}</div>
                 <p>{escape(plain_status_text(active['status']))}</p>
+                <p><strong>Shared visibility:</strong> Your care manager has received this referral update.</p>
             </div>
             """
         )
@@ -1400,7 +1648,7 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
             <div class="patient-feature-card referral-feature-card">
                 <div class="patient-card-label">Current referral</div>
                 <h2>No referrals listed</h2>
-                <p>Your coordinator will add updates here when a referral is created.</p>
+                <p>Your care manager will add updates here when a referral is created.</p>
             </div>
             """
         )
@@ -1410,7 +1658,7 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
         steps = [
             ("1", "Referral sent", "Your referral was sent to the service team.", "done"),
             ("2", "Under review", "The service team is reviewing the request.", "current"),
-            ("3", "Booking window", "Your coordinator is asking when you should expect a booking update.", "next"),
+            ("3", "Booking window", "Your care manager is asking when you should expect a booking update.", "next"),
             ("4", "Next update", "You will be contacted when there is a confirmed next step.", "next"),
         ]
         html(
@@ -1422,7 +1670,7 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
             """
         )
     with right:
-        next_step = active["next_step"] if active is not None else "Your coordinator will contact you when there is an update."
+        next_step = active["next_step"] if active is not None else "Your care manager will contact you when there is an update."
         html(
             f"""
             <div class="patient-dashboard-panel">
@@ -1431,8 +1679,8 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
                 <div class="patient-support-box">
                     <div>
                         <strong>Questions about this referral?</strong>
-                        <p>{escape(patient['assigned_coordinator'])} can help explain what this status means.</p>
-                        <div class="patient-support-actions"><span>Message coordinator</span><span>Request update</span></div>
+                        <p>{escape(patient['assigned_coordinator'])} has been notified and is following up.</p>
+                        <div class="patient-support-actions"><span>Message care manager</span><span>Request update</span></div>
                     </div>
                     <div class="support-icon">R</div>
                 </div>
@@ -1453,6 +1701,7 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
                         <h3>{escape(referral['service'])}</h3>
                         <p>Submitted {escape(display_date(referral['submitted_date']))}</p>
                         <p>{escape(plain_status_text(referral['status']))}</p>
+                        <p><strong>Shared visibility:</strong> {escape(patient['assigned_coordinator'])} has this update.</p>
                         <div>{patient_status_badge(referral['status'])}</div>
                     </div>
                     <div class="patient-list-actions">
@@ -1481,12 +1730,12 @@ def patient_contact_page(patient: pd.Series) -> None:
         html(
             f"""
             <div class="patient-feature-card contact-feature-card">
-                <div class="patient-card-label">Your coordinator</div>
+                <div class="patient-card-label">Your care manager</div>
                 <div class="contact-profile-row">
                     <div class="coordinator-avatar">MC</div>
                     <div>
                         <h2>{escape(patient['assigned_coordinator'])}</h2>
-                        <p>Care Coordinator</p>
+                        <p>Care Manager / Navigator</p>
                     </div>
                 </div>
                 <p>Maya can help with referral updates, appointment questions, service navigation, and who to contact next.</p>
@@ -1510,7 +1759,7 @@ def patient_contact_page(patient: pd.Series) -> None:
             """
         )
     with top_right:
-        html('<div class="patient-dashboard-panel"><h3>Send a message</h3><p class="muted">Choose a topic so your coordinator can route the request quickly.</p></div>')
+        html('<div class="patient-dashboard-panel"><h3>Send a message</h3><p class="muted">Choose a topic so your care manager can route the request quickly.</p></div>')
         topic = st.selectbox(
             "Message topic",
             ["Referral update", "Appointment question", "Home or community support", "Transportation help", "Other coordination question"],
@@ -1567,9 +1816,9 @@ def patient_information_page(patient: pd.Series) -> None:
         with st.expander("Request a basic information change"):
             st.text_input("Preferred name", value=patient["preferred_name"])
             st.text_input("Best contact phone", value=patient["primary_phone"])
-            st.text_area("What should your coordinator update?", placeholder="Example: Please update my caregiver phone number.")
+            st.text_area("What should your care manager update?", placeholder="Example: Please update my caregiver phone number.")
             if st.button("Send change request", type="primary"):
-                st.success("Mock request sent to your coordinator for review.")
+                st.success("Mock request sent to your care manager for review.")
     with right:
         html(
             """
@@ -1608,7 +1857,7 @@ def patient_services_page(patient: pd.Series) -> None:
             <div class="patient-feature-card">
                 <div class="patient-card-label">Recommended for you</div>
                 <h2>{escape(patient['service_need'])}</h2>
-                <p>Your coordinator can help you understand which services may fit your current care journey.</p>
+                <p>Your care manager can help you understand which services may fit your current care journey.</p>
                 <div>{badge(patient['referral_status'], status_kind(patient['referral_status']))}{badge(patient['assigned_coordinator'], 'blue')}</div>
             </div>
             """
@@ -1635,7 +1884,7 @@ def patient_services_page(patient: pd.Series) -> None:
                 <h3>{escape(service['service'])}</h3>
                 <p>{badge(service['service_type'], 'teal')} {badge(service['availability_status'], status_kind(service['availability_status']))}</p>
                 <p><strong>Best fit:</strong> {escape(service['best_fit_segment'])}</p>
-                <p><strong>How to access:</strong> Ask your coordinator about {escape(service['contact_pathway'])}.</p>
+                <p><strong>How to access:</strong> Ask your care manager about {escape(service['contact_pathway'])}.</p>
                 <p><strong>Availability:</strong> {escape(service['average_wait'])}</p>
             </div>
             """
@@ -1649,6 +1898,7 @@ def patient_services_page(patient: pd.Series) -> None:
 
 def protected_care_team(patient_id: str) -> pd.DataFrame:
     team = DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id].copy()
+    team["role"] = team["role"].replace({"Care Coordinator": "Care Manager / Navigator"})
     patient = st.session_state.patients_state[st.session_state.patients_state["patient_id"] == patient_id].iloc[0]
     if not can_view_full_identity(patient) and st.session_state.user["role"] != "Patient / Caregiver":
         team["name"] = team["role"].where(team["role"].ne("Primary caregiver"), "Caregiver contact protected")
@@ -1678,7 +1928,7 @@ def render_clinician_patient_detail() -> None:
                 {badge(patient['consent_flags'], status_kind(patient['consent_flags']))}
             </div>
             <p><strong>Identity:</strong> {escape(identity_text)}</p>
-            <p><strong>Assigned coordinator:</strong> {escape(patient['assigned_coordinator'])}</p>
+            <p><strong>Assigned care manager:</strong> {escape(patient['assigned_coordinator'])}</p>
         </div>
         """
     )
@@ -1688,7 +1938,7 @@ def render_clinician_patient_detail() -> None:
     with c2:
         metric_card("Referral Status", patient["referral_status"], "Specialist coordination signal")
     with c3:
-        metric_card("Coordinator", patient["assigned_coordinator"], "Contact pathway")
+        metric_card("Care Manager", patient["assigned_coordinator"], "Contact pathway")
     with c4:
         metric_card("Service Need", patient["service_need"], patient["community_zone"])
 
@@ -1718,7 +1968,7 @@ def render_clinician_timeline() -> None:
     )
     events = DATA["timeline"][DATA["timeline"]["patient_id"] == patient["patient_id"]].copy()
     render_timeline(events)
-    timeline_table = events.sort_values("event_date")[["event_date", "event_type", "event_title", "source_system", "event_detail"]].copy()
+    timeline_table = events.sort_values("event_date")[["event_date", "event_type", "event_title", "source_system", "owner", "next_step", "event_detail"]].copy()
     timeline_table["event_date"] = timeline_table["event_date"].dt.strftime("%Y-%m-%d")
     st.markdown("### Timeline Details")
     st.dataframe(timeline_table, width="stretch", hide_index=True)
@@ -1735,7 +1985,7 @@ def render_clinician_referral_status() -> None:
     with c2:
         metric_card("Referral Status", patient["referral_status"], patient["current_status"])
     with c3:
-        metric_card("Coordinator", patient["assigned_coordinator"], "Primary contact pathway")
+        metric_card("Care Manager", patient["assigned_coordinator"], "Primary contact pathway")
     st.markdown("### Referral Tracker")
     if referrals.empty:
         st.info("No referral records are available for this coordination record.")
@@ -1756,7 +2006,7 @@ def render_clinician_care_plan() -> None:
         content_card("Clinical coordination note", escape(patient["current_status"]), badge("Minimum necessary", "teal"))
     with right:
         content_card("Next action", escape(patient["next_action"]), badge("Action required", status_kind(patient["referral_status"])))
-        content_card("Ownership", f"Coordinator: {escape(patient['assigned_coordinator'])}<br>Referral owner: {escape(patient['connected_service'])}", badge("Accountability", "blue"))
+        content_card("Ownership", f"Care manager: {escape(patient['assigned_coordinator'])}<br>Referral owner: {escape(patient['connected_service'])}", badge("Accountability", "blue"))
     st.markdown("### Active Coordination Tasks")
     if tasks.empty:
         st.info("No active coordination tasks are listed for this record.")
@@ -1779,7 +2029,7 @@ def render_community_referral_updates() -> None:
     with c3:
         metric_card("Status", patient["referral_status"], patient["current_status"])
     with c4:
-        metric_card("Coordinator", patient["assigned_coordinator"], "Contact pathway")
+        metric_card("Care Manager", patient["assigned_coordinator"], "Contact pathway")
     st.markdown("### Service Referral Status")
     if referrals.empty:
         st.info("No referral updates are available for this coordination record.")
@@ -1818,7 +2068,7 @@ def render_admin_overview() -> None:
 
 
 def render_admin_population_segmentation() -> None:
-    section_header("Population Segmentation", "Segment distribution, risk mix, and coordinator assignment gaps by population.")
+    section_header("Population Segmentation", "Segment distribution, risk mix, and care manager assignment gaps by population.")
     patients = st.session_state.patients_state.copy()
     left, right = st.columns([0.92, 1.08], gap="large")
     with left:
@@ -1835,7 +2085,7 @@ def render_admin_population_segmentation() -> None:
                 "Patients": len(group),
                 "High / Critical Risk": int(group["risk_level"].isin(["High", "Critical"]).sum()),
                 "Delayed Referrals": int(group["referral_status"].eq("Delayed").sum()),
-                "Missing Coordinator": int(group["assigned_coordinator"].eq("Unassigned").sum()),
+                "Missing Care Manager": int(group["assigned_coordinator"].eq("Unassigned").sum()),
             }
         )
     st.dataframe(pd.DataFrame(segment_rows), width="stretch", hide_index=True)
@@ -1844,9 +2094,9 @@ def render_admin_population_segmentation() -> None:
     risk_mix = patients.pivot_table(index="segment", columns="risk_level", values="patient_id", aggfunc="count", fill_value=0).reset_index()
     st.dataframe(risk_mix, width="stretch", hide_index=True)
 
-    st.markdown("### Coordinator Assignment Gaps")
+    st.markdown("### Care Manager Assignment Gaps")
     gap_rows = (
-        patients.assign(assignment_status=patients["assigned_coordinator"].where(patients["assigned_coordinator"].ne("Unassigned"), "Missing coordinator"))
+        patients.assign(assignment_status=patients["assigned_coordinator"].where(patients["assigned_coordinator"].ne("Unassigned"), "Missing care manager"))
         .groupby(["segment", "assignment_status"])
         .size()
         .reset_index(name="Records")
@@ -1868,6 +2118,7 @@ def patient_portal_page(page: str) -> None:
     elif page == "My Care Team":
         section_header("My Care Team", "People and services involved in helping coordinate care.")
         team = DATA["care_team"][DATA["care_team"]["patient_id"] == patient_id].copy()
+        team["role"] = team["role"].replace({"Care Coordinator": "Care Manager / Navigator"})
         for _, member in team.iterrows():
             html(
                 f"""
