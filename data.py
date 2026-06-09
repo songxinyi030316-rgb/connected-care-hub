@@ -353,6 +353,478 @@ PATIENTS = [
 ]
 
 
+EXTRA_PATIENTS = [
+    {
+        "patient_id": "P-1013",
+        "coordination_id": "HF-1714",
+        "patient_name": "Margaret Chen",
+        "preferred_name": "Margaret",
+        "age": 82,
+        "segment": "3A",
+        "risk_level": "High",
+        "assigned_coordinator": "Maya Chen",
+        "current_status": "Appointment scheduled",
+        "last_interaction": "2026-06-03",
+        "next_action": "Confirm patient has cardiology appointment details",
+        "referral_status": "Booked",
+        "current_care_stage": "Specialist appointment preparation",
+        "primary_contact": "David Chen, son",
+        "primary_phone": "905-555-0201",
+        "primary_email": "david.chen@example.com",
+        "community_zone": "Newmarket",
+        "service_need": "Heart failure clinic",
+        "connected_service": "Heart failure clinic",
+        "site": "Heart failure clinic",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is appointment readiness, family update, and transportation confirmation.",
+        "recent_interaction": "Cardiology appointment date received from intake.",
+        "missing_information": "Transportation preference.",
+    },
+    {
+        "patient_id": "P-1014",
+        "coordination_id": "HF-1836",
+        "patient_name": "Jose Ramirez",
+        "preferred_name": "Jose",
+        "age": 77,
+        "segment": "3AB",
+        "risk_level": "Medium",
+        "assigned_coordinator": "Maya Chen",
+        "current_status": "Appointment request pending",
+        "last_interaction": "2026-06-02",
+        "next_action": "Request expected booking window from intake",
+        "referral_status": "In progress",
+        "current_care_stage": "Referral tracking",
+        "primary_contact": "Elena Ramirez, daughter",
+        "primary_phone": "905-555-0202",
+        "primary_email": "elena.ramirez@example.com",
+        "community_zone": "Aurora",
+        "service_need": "Heart failure clinic",
+        "connected_service": "Heart failure clinic",
+        "site": "Heart failure clinic",
+        "consent_status": "Limited consent",
+        "care_plan_snapshot": "Coordination focus is booking visibility and caregiver communication through approved contacts.",
+        "recent_interaction": "Referral acknowledged by intake.",
+        "missing_information": "Expected booking window.",
+    },
+    {
+        "patient_id": "P-1015",
+        "coordination_id": "PAL-2331",
+        "patient_name": "Asha Verma",
+        "preferred_name": "Asha",
+        "age": 88,
+        "segment": "Palliative",
+        "risk_level": "High",
+        "assigned_coordinator": "Maya Chen",
+        "current_status": "Home care active",
+        "last_interaction": "2026-06-01",
+        "next_action": "Confirm home care visit schedule with family",
+        "referral_status": "In progress",
+        "current_care_stage": "Home and palliative supports",
+        "primary_contact": "Ravi Verma, spouse",
+        "primary_phone": "905-555-0203",
+        "primary_email": "ravi.verma@example.com",
+        "community_zone": "Richmond Hill",
+        "service_need": "Home care",
+        "connected_service": "Home care",
+        "site": "Home care",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is home visit reliability, caregiver updates, and palliative support access.",
+        "recent_interaction": "Home care team confirmed first visit completed.",
+        "missing_information": "Weekend visit schedule.",
+    },
+    {
+        "patient_id": "P-1016",
+        "coordination_id": "HF-1902",
+        "patient_name": "Brian Evans",
+        "preferred_name": "Brian",
+        "age": 69,
+        "segment": "3AC",
+        "risk_level": "Critical",
+        "assigned_coordinator": "Maya Chen",
+        "current_status": "Missing follow-up",
+        "last_interaction": "2026-05-30",
+        "next_action": "Assign follow-up owner and contact patient",
+        "referral_status": "Needs more information",
+        "current_care_stage": "Post-assessment follow-up",
+        "primary_contact": "Carol Evans, wife",
+        "primary_phone": "905-555-0204",
+        "primary_email": "carol.evans@example.com",
+        "community_zone": "East Gwillimbury",
+        "service_need": "Virtual hospital",
+        "connected_service": "Virtual care",
+        "site": "Virtual care",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is closing follow-up gap and confirming virtual care eligibility.",
+        "recent_interaction": "Assessment note received but no follow-up owner documented.",
+        "missing_information": "Named follow-up owner.",
+    },
+    {
+        "patient_id": "P-1017",
+        "coordination_id": "TS-4108",
+        "patient_name": "Helen Park",
+        "preferred_name": "Helen",
+        "age": 75,
+        "segment": "3A",
+        "risk_level": "Medium",
+        "assigned_coordinator": "Maya Chen",
+        "current_status": "Transportation support needed",
+        "last_interaction": "2026-06-04",
+        "next_action": "Confirm ride option for upcoming appointment",
+        "referral_status": "In progress",
+        "current_care_stage": "Appointment access support",
+        "primary_contact": "Min Park, son",
+        "primary_phone": "905-555-0205",
+        "primary_email": "min.park@example.com",
+        "community_zone": "Newmarket",
+        "service_need": "Transportation support",
+        "connected_service": "Transportation support",
+        "site": "Community services",
+        "consent_status": "Limited consent",
+        "care_plan_snapshot": "Coordination focus is appointment access and minimum necessary sharing with transportation partner.",
+        "recent_interaction": "Patient reported difficulty getting to clinic.",
+        "missing_information": "Pickup requirement and ride confirmation.",
+    },
+    {
+        "patient_id": "P-1018",
+        "coordination_id": "PAL-2412",
+        "patient_name": "Sophie Leblanc",
+        "preferred_name": "Sophie",
+        "age": 91,
+        "segment": "Palliative",
+        "risk_level": "Low",
+        "assigned_coordinator": "Jonah Patel",
+        "current_status": "Stable with supports",
+        "last_interaction": "2026-06-02",
+        "next_action": "Review monthly caregiver support plan",
+        "referral_status": "Completed referral",
+        "current_care_stage": "Ongoing support review",
+        "primary_contact": "Marc Leblanc, nephew",
+        "primary_phone": "905-555-0206",
+        "primary_email": "marc.leblanc@example.com",
+        "community_zone": "Georgina",
+        "service_need": "Social support",
+        "connected_service": "Palliative support",
+        "site": "Palliative support",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is caregiver support, social needs, and monthly review.",
+        "recent_interaction": "Caregiver support plan reviewed.",
+        "missing_information": "None currently flagged.",
+    },
+    {
+        "patient_id": "P-1019",
+        "coordination_id": "HF-2017",
+        "patient_name": "Owen Marshall",
+        "preferred_name": "Owen",
+        "age": 73,
+        "segment": "3AB",
+        "risk_level": "High",
+        "assigned_coordinator": "Unassigned",
+        "current_status": "Referral delayed",
+        "last_interaction": "2026-05-29",
+        "next_action": "Assign care manager and escalate delayed referral",
+        "referral_status": "Delayed",
+        "current_care_stage": "Intake delay",
+        "primary_contact": "June Marshall, spouse",
+        "primary_phone": "905-555-0207",
+        "primary_email": "june.marshall@example.com",
+        "community_zone": "Bradford",
+        "service_need": "Heart failure clinic",
+        "connected_service": "Heart failure clinic",
+        "site": "Heart failure clinic",
+        "consent_status": "Consent pending",
+        "care_plan_snapshot": "Coordination focus is accountable owner assignment and delayed intake escalation.",
+        "recent_interaction": "Referral has not received expected intake response.",
+        "missing_information": "Care manager assignment and intake response window.",
+    },
+    {
+        "patient_id": "P-1020",
+        "coordination_id": "VH-3388",
+        "patient_name": "Fatima Ali",
+        "preferred_name": "Fatima",
+        "age": 80,
+        "segment": "3AC",
+        "risk_level": "Medium",
+        "assigned_coordinator": "Sofia Ahmed",
+        "current_status": "Virtual appointment booked",
+        "last_interaction": "2026-06-03",
+        "next_action": "Send virtual visit instructions and confirm support person",
+        "referral_status": "Booked",
+        "current_care_stage": "Virtual visit preparation",
+        "primary_contact": "Nadia Ali, daughter",
+        "primary_phone": "905-555-0208",
+        "primary_email": "nadia.ali@example.com",
+        "community_zone": "Aurora",
+        "service_need": "Virtual care",
+        "connected_service": "Virtual care",
+        "site": "Virtual care",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is virtual appointment readiness and patient notification.",
+        "recent_interaction": "Virtual visit slot booked.",
+        "missing_information": "Support person confirmation.",
+    },
+    {
+        "patient_id": "P-1021",
+        "coordination_id": "HC-4199",
+        "patient_name": "Clara Wilson",
+        "preferred_name": "Clara",
+        "age": 85,
+        "segment": "Palliative",
+        "risk_level": "Medium",
+        "assigned_coordinator": "Avery Thompson",
+        "current_status": "Home care intake pending",
+        "last_interaction": "2026-06-01",
+        "next_action": "Track home care intake outcome and notify caregiver",
+        "referral_status": "Submitted",
+        "current_care_stage": "Home care referral tracking",
+        "primary_contact": "Paula Wilson, daughter",
+        "primary_phone": "905-555-0209",
+        "primary_email": "paula.wilson@example.com",
+        "community_zone": "King",
+        "service_need": "Home care",
+        "connected_service": "Home care",
+        "site": "Home care",
+        "consent_status": "Limited consent",
+        "care_plan_snapshot": "Coordination focus is home care intake visibility and caregiver updates.",
+        "recent_interaction": "Home care referral submitted.",
+        "missing_information": "Intake date and first visit timing.",
+    },
+    {
+        "patient_id": "P-1022",
+        "coordination_id": "MH-5082",
+        "patient_name": "George Martin",
+        "preferred_name": "George",
+        "age": 71,
+        "segment": "3A",
+        "risk_level": "Low",
+        "assigned_coordinator": "Ethan Rivera",
+        "current_status": "Caregiver support requested",
+        "last_interaction": "2026-05-31",
+        "next_action": "Route caregiver to mental health support intake",
+        "referral_status": "In progress",
+        "current_care_stage": "Community support navigation",
+        "primary_contact": "Laura Martin, spouse",
+        "primary_phone": "905-555-0210",
+        "primary_email": "laura.martin@example.com",
+        "community_zone": "Whitchurch-Stouffville",
+        "service_need": "Mental health support",
+        "connected_service": "Mental health support",
+        "site": "Community services",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is caregiver support referral and service navigation.",
+        "recent_interaction": "Caregiver requested coping support resources.",
+        "missing_information": "Preferred counselling access pathway.",
+    },
+    {
+        "patient_id": "P-1023",
+        "coordination_id": "HF-2126",
+        "patient_name": "Iris Cohen",
+        "preferred_name": "Iris",
+        "age": 79,
+        "segment": "3AC",
+        "risk_level": "Critical",
+        "assigned_coordinator": "Maya Chen",
+        "current_status": "Specialist response overdue",
+        "last_interaction": "2026-06-01",
+        "next_action": "Escalate specialist response and update caregiver",
+        "referral_status": "Delayed",
+        "current_care_stage": "Specialist referral tracking",
+        "primary_contact": "Ruth Cohen, sister",
+        "primary_phone": "905-555-0211",
+        "primary_email": "ruth.cohen@example.com",
+        "community_zone": "Newmarket",
+        "service_need": "Heart failure clinic",
+        "connected_service": "Heart failure clinic",
+        "site": "Heart failure clinic",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is delayed referral escalation and caregiver communication.",
+        "recent_interaction": "Caregiver asked whether the specialist team has responded.",
+        "missing_information": "Specialist response and booking window.",
+    },
+    {
+        "patient_id": "P-1024",
+        "coordination_id": "PAL-2510",
+        "patient_name": "Lillian Brooks",
+        "preferred_name": "Lillian",
+        "age": 87,
+        "segment": "Palliative",
+        "risk_level": "High",
+        "assigned_coordinator": "Jonah Patel",
+        "current_status": "Family meeting scheduled",
+        "last_interaction": "2026-06-04",
+        "next_action": "Send meeting details and confirm attendees",
+        "referral_status": "Booked",
+        "current_care_stage": "Palliative family meeting",
+        "primary_contact": "Tara Brooks, daughter",
+        "primary_phone": "905-555-0212",
+        "primary_email": "tara.brooks@example.com",
+        "community_zone": "Aurora",
+        "service_need": "Palliative support",
+        "connected_service": "Palliative support",
+        "site": "Palliative support",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is family meeting logistics and palliative support access.",
+        "recent_interaction": "Meeting time confirmed by palliative navigation.",
+        "missing_information": "Final attendee list.",
+    },
+    {
+        "patient_id": "P-1025",
+        "coordination_id": "HF-2245",
+        "patient_name": "Samuel Kim",
+        "preferred_name": "Samuel",
+        "age": 66,
+        "segment": "3A",
+        "risk_level": "Medium",
+        "assigned_coordinator": "Unassigned",
+        "current_status": "Assessment completed",
+        "last_interaction": "2026-06-02",
+        "next_action": "Assign care manager before next transition",
+        "referral_status": "Pending coordinator",
+        "current_care_stage": "Post-assessment navigation",
+        "primary_contact": "Mina Kim, wife",
+        "primary_phone": "905-555-0213",
+        "primary_email": "mina.kim@example.com",
+        "community_zone": "Richmond Hill",
+        "service_need": "Heart failure clinic",
+        "connected_service": "Heart failure clinic",
+        "site": "Heart failure clinic",
+        "consent_status": "Consent pending",
+        "care_plan_snapshot": "Coordination focus is accountable care manager assignment and referral tracking.",
+        "recent_interaction": "Assessment completed; no named care manager assigned.",
+        "missing_information": "Care manager assignment.",
+    },
+    {
+        "patient_id": "P-1026",
+        "coordination_id": "TS-4260",
+        "patient_name": "Patricia Young",
+        "preferred_name": "Patricia",
+        "age": 83,
+        "segment": "3AB",
+        "risk_level": "Medium",
+        "assigned_coordinator": "Avery Thompson",
+        "current_status": "Transportation option confirmed",
+        "last_interaction": "2026-06-05",
+        "next_action": "Confirm pickup time with patient",
+        "referral_status": "In progress",
+        "current_care_stage": "Transportation support",
+        "primary_contact": "Ryan Young, son",
+        "primary_phone": "905-555-0214",
+        "primary_email": "ryan.young@example.com",
+        "community_zone": "Bradford",
+        "service_need": "Transportation support",
+        "connected_service": "Transportation support",
+        "site": "Community services",
+        "consent_status": "Limited consent",
+        "care_plan_snapshot": "Coordination focus is transportation logistics and appointment attendance support.",
+        "recent_interaction": "Community partner confirmed a ride option.",
+        "missing_information": "Final pickup time.",
+    },
+    {
+        "patient_id": "P-1027",
+        "coordination_id": "CC-6112",
+        "patient_name": "Mei Wong",
+        "preferred_name": "Mei",
+        "age": 74,
+        "segment": "3AC",
+        "risk_level": "Low",
+        "assigned_coordinator": "Sofia Ahmed",
+        "current_status": "Community clinic follow-up scheduled",
+        "last_interaction": "2026-06-03",
+        "next_action": "Confirm clinic follow-up reminders",
+        "referral_status": "Booked",
+        "current_care_stage": "Community clinic follow-up",
+        "primary_contact": "Alice Wong, niece",
+        "primary_phone": "905-555-0215",
+        "primary_email": "alice.wong@example.com",
+        "community_zone": "East Gwillimbury",
+        "service_need": "Community clinic",
+        "connected_service": "Community Clinic",
+        "site": "Community Clinic",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is community clinic follow-up and reminder visibility.",
+        "recent_interaction": "Community clinic appointment scheduled.",
+        "missing_information": "Reminder preference.",
+    },
+    {
+        "patient_id": "P-1028",
+        "coordination_id": "HF-2387",
+        "patient_name": "Anthony Rossi",
+        "preferred_name": "Anthony",
+        "age": 78,
+        "segment": "3A",
+        "risk_level": "High",
+        "assigned_coordinator": "Maya Chen",
+        "current_status": "Appointment confirmation pending",
+        "last_interaction": "2026-06-05",
+        "next_action": "Confirm appointment time and notify family",
+        "referral_status": "Submitted",
+        "current_care_stage": "Appointment scheduling",
+        "primary_contact": "Giulia Rossi, daughter",
+        "primary_phone": "905-555-0216",
+        "primary_email": "giulia.rossi@example.com",
+        "community_zone": "Newmarket",
+        "service_need": "Heart failure clinic",
+        "connected_service": "Heart failure clinic",
+        "site": "Heart failure clinic",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is appointment visibility and family notification.",
+        "recent_interaction": "Clinic requested scheduling confirmation.",
+        "missing_information": "Confirmed appointment time.",
+    },
+    {
+        "patient_id": "P-1029",
+        "coordination_id": "PAL-2678",
+        "patient_name": "Doris Miller",
+        "preferred_name": "Doris",
+        "age": 90,
+        "segment": "Palliative",
+        "risk_level": "Medium",
+        "assigned_coordinator": "Unassigned",
+        "current_status": "Palliative support request submitted",
+        "last_interaction": "2026-06-04",
+        "next_action": "Assign care manager and confirm support request",
+        "referral_status": "Pending coordinator",
+        "current_care_stage": "Palliative intake",
+        "primary_contact": "Beth Miller, daughter",
+        "primary_phone": "905-555-0217",
+        "primary_email": "beth.miller@example.com",
+        "community_zone": "Georgina",
+        "service_need": "Palliative support",
+        "connected_service": "Palliative support",
+        "site": "Palliative support",
+        "consent_status": "Consent pending",
+        "care_plan_snapshot": "Coordination focus is care manager assignment and palliative intake visibility.",
+        "recent_interaction": "Support request submitted by primary care.",
+        "missing_information": "Care manager assignment and family contact preference.",
+    },
+    {
+        "patient_id": "P-1030",
+        "coordination_id": "HC-4375",
+        "patient_name": "Neil Thompson",
+        "preferred_name": "Neil",
+        "age": 72,
+        "segment": "3AB",
+        "risk_level": "Low",
+        "assigned_coordinator": "Ethan Rivera",
+        "current_status": "Home care active",
+        "last_interaction": "2026-06-06",
+        "next_action": "Review home care activation after first week",
+        "referral_status": "Completed referral",
+        "current_care_stage": "Home care monitoring",
+        "primary_contact": "Erin Thompson, daughter",
+        "primary_phone": "905-555-0218",
+        "primary_email": "erin.thompson@example.com",
+        "community_zone": "Aurora",
+        "service_need": "Home care",
+        "connected_service": "Home care",
+        "site": "Home care",
+        "consent_status": "Consent confirmed",
+        "care_plan_snapshot": "Coordination focus is home care activation monitoring and patient instructions.",
+        "recent_interaction": "First home care visit completed.",
+        "missing_information": "First-week follow-up outcome.",
+    },
+]
+
+
 CARE_TEAM = [
     {"patient_id": "P-1001", "name": "Maya Chen", "role": "Care Coordinator", "organization": "Southlake navigation", "contact": "maya.chen@connectedcare.ca"},
     {"patient_id": "P-1001", "name": "Dr. Priya Nair", "role": "Cardiology Specialist", "organization": "Heart failure clinic", "contact": "specialist.demo@connectedcare.ca"},
@@ -528,10 +1000,146 @@ def normalize_audit_logs(patients: pd.DataFrame, logs: pd.DataFrame) -> pd.DataF
     ]
 
 
+def recommended_coordination_step(row: pd.Series) -> str:
+    status = f"{row.get('referral_status', '')} {row.get('current_status', '')}".lower()
+    if "delayed" in status or "overdue" in status:
+        return "Contact intake queue and update patient/family on expected response window."
+    if "booked" in status or "scheduled" in status or "appointment" in status:
+        return "Confirm patient has appointment details and transportation support if needed."
+    if "missing follow-up" in status or "follow-up" in status:
+        return "Assign follow-up owner and document expected next contact."
+    if str(row.get("assigned_coordinator", "")) == "Unassigned":
+        return "Assign accountable care manager before next transition."
+    if "home care" in status:
+        return "Confirm activation status with home care partner and update caregiver."
+    return str(row.get("next_action", "Document next coordination step and owner."))
+
+
+def default_referral_status(row: pd.Series) -> str:
+    if "booked" in str(row.get("referral_status", "")).lower():
+        return "Booked"
+    if "completed" in str(row.get("referral_status", "")).lower():
+        return "Completed referral"
+    return str(row.get("referral_status", "Submitted"))
+
+
+def generate_support_records(patients: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    care_team_rows = []
+    appointment_rows = []
+    referral_rows = []
+    task_rows = []
+    timeline_rows = []
+    for index, row in patients.reset_index(drop=True).iterrows():
+        patient_id = row["patient_id"]
+        coordinator = row["assigned_coordinator"]
+        if coordinator != "Unassigned":
+            care_team_rows.append(
+                {
+                    "patient_id": patient_id,
+                    "name": coordinator,
+                    "role": "Care Coordinator",
+                    "organization": "Southlake navigation",
+                    "contact": f"{coordinator.lower().replace(' ', '.')}@connectedcare.ca",
+                }
+            )
+        care_team_rows.extend(
+            [
+                {
+                    "patient_id": patient_id,
+                    "name": row["primary_contact"].split(",")[0],
+                    "role": "Primary caregiver",
+                    "organization": "Family",
+                    "contact": row["primary_email"],
+                },
+                {
+                    "patient_id": patient_id,
+                    "name": row["connected_service"],
+                    "role": "Service partner",
+                    "organization": row["connected_service"],
+                    "contact": "partner.directory@connectedcare.ca",
+                },
+            ]
+        )
+        referral_rows.append(
+            {
+                "referral_id": f"R-{3300 + index}",
+                "patient_id": patient_id,
+                "service": row["service_need"],
+                "submitted_date": row["last_interaction"],
+                "status": default_referral_status(row),
+                "owner": row["connected_service"] if coordinator != "Unassigned" else "Navigation intake",
+                "next_step": recommended_coordination_step(row),
+            }
+        )
+        appt_status = "Requested"
+        appt_time = "Time pending"
+        if row["referral_status"] in ["Booked", "Completed referral"]:
+            appt_status = "Booked"
+            appt_time = "10:00 AM"
+        elif "pending" in str(row["current_status"]).lower() or row["referral_status"] in ["Submitted", "In progress"]:
+            appt_status = "Awaiting confirmation"
+        appointment_rows.append(
+            {
+                "patient_id": patient_id,
+                "appointment_date": (pd.to_datetime(row["last_interaction"]) + pd.Timedelta(days=7)).strftime("%Y-%m-%d"),
+                "appointment_time": appt_time,
+                "appointment_type": f"{row['service_need']} coordination appointment",
+                "location": row["connected_service"],
+                "status": appt_status,
+                "follow_up_owner": coordinator if coordinator != "Unassigned" else "Navigation intake",
+                "next_step_after_appointment": recommended_coordination_step(row),
+                "patient_notified": "Yes" if appt_status == "Booked" else "No",
+            }
+        )
+        if row["referral_status"] not in ["Completed referral"]:
+            task_rows.append(
+                {
+                    "task_id": f"T-{2400 + index}",
+                    "priority": "Critical" if row["risk_level"] == "Critical" else ("High" if row["risk_level"] == "High" else "Medium"),
+                    "patient_id": patient_id,
+                    "patient": row["patient_name"],
+                    "owner": coordinator if coordinator != "Unassigned" else "Intake team",
+                    "due_date": (pd.to_datetime(row["last_interaction"]) + pd.Timedelta(days=2)).strftime("%Y-%m-%d"),
+                    "status": "In progress" if coordinator != "Unassigned" and row["referral_status"] == "In progress" else "Open",
+                    "task_type": "Care manager follow-up" if coordinator != "Unassigned" else "Care manager assignment",
+                    "next_step": recommended_coordination_step(row),
+                    "description": f"Coordinate next step for {row['service_need']}.",
+                }
+            )
+        timeline_rows.extend(
+            [
+                {
+                    "patient_id": patient_id,
+                    "event_date": row["last_interaction"],
+                    "event_type": "Referral",
+                    "event_title": f"{row['service_need']} referral status updated",
+                    "event_detail": row["recent_interaction"],
+                    "source_system": "Referral system",
+                },
+                {
+                    "patient_id": patient_id,
+                    "event_date": (pd.to_datetime(row["last_interaction"]) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                    "event_type": "Coordination" if coordinator != "Unassigned" else "Gap",
+                    "event_title": "Care manager assigned" if coordinator != "Unassigned" else "Care manager assignment needed",
+                    "event_detail": row["next_action"],
+                    "source_system": "Connected Care Hub",
+                },
+            ]
+        )
+    return {
+        "care_team": pd.DataFrame(care_team_rows),
+        "appointments": pd.DataFrame(appointment_rows),
+        "referrals": pd.DataFrame(referral_rows),
+        "tasks": pd.DataFrame(task_rows),
+        "timeline": pd.DataFrame(timeline_rows),
+    }
+
+
 def load_data() -> dict[str, pd.DataFrame]:
+    all_patients = PATIENTS + EXTRA_PATIENTS
     frames = {
         "users": pd.DataFrame(USERS),
-        "patients": pd.DataFrame(PATIENTS),
+        "patients": pd.DataFrame(all_patients),
         "care_team": pd.DataFrame(CARE_TEAM),
         "appointments": pd.DataFrame(APPOINTMENTS),
         "referrals": pd.DataFrame(REFERRALS),
@@ -540,6 +1148,12 @@ def load_data() -> dict[str, pd.DataFrame]:
         "timeline": pd.DataFrame(TIMELINE),
         "audit_logs": pd.DataFrame(AUDIT_LOGS),
     }
+    generated = generate_support_records(frames["patients"])
+    for key in ["care_team", "appointments", "referrals", "tasks", "timeline"]:
+        existing_ids = set(frames[key]["patient_id"].unique()) if not frames[key].empty else set()
+        add_rows = generated[key][~generated[key]["patient_id"].isin(existing_ids)]
+        frames[key] = pd.concat([frames[key], add_rows], ignore_index=True)
+
     for key, date_cols in {
         "patients": ["last_interaction"],
         "appointments": ["appointment_date"],
@@ -553,13 +1167,26 @@ def load_data() -> dict[str, pd.DataFrame]:
 
     patients = frames["patients"]
     patients["internal_patient_id"] = patients["patient_id"]
-    patients["coordination_id"] = patients["patient_id"].map(COORDINATION_IDS)
+    mapped_ids = patients["patient_id"].map(COORDINATION_IDS)
+    if "coordination_id" in patients.columns:
+        patients["coordination_id"] = mapped_ids.fillna(patients["coordination_id"])
+    else:
+        patients["coordination_id"] = mapped_ids.fillna(patients["patient_id"])
     patients["full_name"] = patients["patient_name"]
     patients["risk"] = patients["risk_level"]
     patients["coordinator"] = patients["assigned_coordinator"]
     patients["consent_flags"] = patients["patient_id"].map(CONSENT_FLAGS).fillna(patients["consent_status"])
     patients["consent_status"] = patients["consent_flags"]
     patients["assigned_organizations"] = patients.apply(assigned_organizations, axis=1)
+    appointment_status = frames["appointments"].sort_values("appointment_date").groupby("patient_id")["status"].last()
+    patients["appointment_status"] = patients["patient_id"].map(appointment_status).fillna("No appointment listed")
+    patients["care_manager"] = patients["assigned_coordinator"]
+    patients["current_stage"] = patients["current_care_stage"]
+    patients["recommended_next_step"] = patients.apply(recommended_coordination_step, axis=1)
+    patients["partner_updates"] = patients.apply(
+        lambda row: f"{row['connected_service']}: {recommended_coordination_step(row)}",
+        axis=1,
+    )
     frames["patients"] = patients
 
     for key in ["care_team", "appointments", "referrals", "tasks", "timeline"]:

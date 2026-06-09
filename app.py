@@ -316,17 +316,20 @@ def can_view_full_identity(patient: pd.Series) -> bool:
     if role == "Patient / Caregiver":
         return patient["patient_id"] == user.get("patient_id")
     if role == "Care Coordinator":
-        return patient["assigned_coordinator"] == user.get("coordinator") and patient["consent_flags"] == "Consent confirmed"
+        return patient["assigned_coordinator"] == user.get("coordinator")
     return False
 
 
 def patient_display_label(patient: pd.Series, include_name_if_allowed: bool = False) -> str:
     if include_name_if_allowed and can_view_full_identity(patient):
-        return f"{patient['coordination_id']} - {patient['full_name']}"
+        return f"{patient['full_name']} - ID: {patient['coordination_id']}"
     return str(patient["coordination_id"])
 
 
 def task_patient_label(row: pd.Series) -> str:
+    user = st.session_state.get("user")
+    if user and user.get("role") == "Care Coordinator" and row.get("owner") == user.get("coordinator"):
+        return f"{row.get('patient', row.get('coordination_id'))} - ID: {row.get('coordination_id')}"
     return str(row.get("coordination_id") or row.get("patient_id"))
 
 
@@ -356,7 +359,7 @@ def log_access(action: str, patient: pd.Series | None, data_category: str, purpo
 
 def minimum_necessary_note() -> None:
     if st.session_state.user["role"] != "Patient / Caregiver":
-        st.caption("Identity protected. Displaying coordination IDs by default.")
+        st.caption("Assigned care managers can view patient identity. Non-assigned or external users see limited coordination information.")
 
 
 def sign_out() -> None:
@@ -753,14 +756,14 @@ def registry_summary_cards(patients: pd.DataFrame, filtered: pd.DataFrame, role:
 
 
 def registry_record_card(patient: pd.Series, role: str) -> None:
-    title = patient["full_name"] if role == "Patient / Caregiver" else patient["coordination_id"]
+    title = patient["full_name"] if can_view_full_identity(patient) else patient["coordination_id"]
     subtitle_parts = [
-        f"Segment {patient['segment']}",
+        f"ID: {patient['coordination_id']}" if can_view_full_identity(patient) else f"Segment {patient['segment']}",
         f"Care manager: {patient['assigned_coordinator']}",
         patient["consent_flags"],
     ]
     if can_view_full_identity(patient) and role == "Care Coordinator":
-        subtitle_parts.insert(0, f"Assigned identity available: {patient['full_name']}")
+        subtitle_parts.append("Assigned care manager identity access")
     details = [
         ("Current stage", patient["current_care_stage"]),
         ("Next action", patient["next_action"]),
@@ -810,14 +813,18 @@ def registry_page() -> None:
     patients = visible_patients().reset_index(drop=True)
     section_header(
         "Patient Registry",
-        "Search and filter coordination records while protecting patient identity by default.",
+        "Search and filter coordination records with role-based identity access.",
     )
     if role != "Patient / Caregiver":
+        if role == "Care Coordinator":
+            privacy_copy = "Assigned care managers can view patient names for records they own. Unassigned or external views continue to use coordination IDs."
+        else:
+            privacy_copy = "Displaying coordination IDs by default. Access is limited by role, organization, consent, and task context."
         html(
             f"""
             <div class="registry-privacy-note">
-                <strong>Identity protected.</strong>
-                <span>Displaying coordination IDs by default. Access is limited by role, organization, consent, and task context.</span>
+                <strong>Role-based identity access.</strong>
+                <span>{escape(privacy_copy)}</span>
             </div>
             """
         )
@@ -847,6 +854,9 @@ def registry_page() -> None:
         )
         if role == "Patient / Caregiver":
             mask = mask | filtered["full_name"].str.lower().str.contains(text)
+        elif role == "Care Coordinator":
+            allowed_names = filtered.apply(can_view_full_identity, axis=1)
+            mask = mask | (allowed_names & filtered["full_name"].str.lower().str.contains(text))
         filtered = filtered[mask]
 
     registry_summary_cards(patients, filtered, role)
@@ -920,6 +930,12 @@ def registry_page() -> None:
     )
     if role == "Patient / Caregiver":
         table.insert(1, "Name", filtered["full_name"].values)
+    elif role == "Care Coordinator":
+        table.insert(
+            1,
+            "Patient",
+            filtered.apply(lambda row: row["full_name"] if can_view_full_identity(row) else row["coordination_id"], axis=1).values,
+        )
 
     html(
         f"""
@@ -954,7 +970,7 @@ def patient_selector() -> pd.Series:
         selected = patients.iloc[0]["patient_id"]
         st.session_state.selected_patient_id = selected
     default_index = patients["patient_id"].tolist().index(selected)
-    labels = [patient_display_label(row, include_name_if_allowed=False) for _, row in patients.iterrows()]
+    labels = [patient_display_label(row, include_name_if_allowed=True) for _, row in patients.iterrows()]
     label = st.selectbox("Select coordination record", labels, index=default_index)
     patient = patients.iloc[labels.index(label)]
     st.session_state.selected_patient_id = patient["patient_id"]
@@ -1013,7 +1029,9 @@ def patient_detail_page() -> None:
     patient = patient_selector()
     patient_id = patient["patient_id"]
     identity_allowed = can_view_full_identity(patient)
-    identity_text = patient["full_name"] if identity_allowed else "Name hidden due to role-based access"
+    identity_text = patient["full_name"] if identity_allowed else "Patient name limited by role-based access"
+    header_title = patient["full_name"] if identity_allowed else patient["coordination_id"]
+    id_line = f"Coordination ID: {patient['coordination_id']}" if identity_allowed else "Identity protected for this view"
     log_access(
         "viewed coordination profile",
         patient,
@@ -1023,13 +1041,14 @@ def patient_detail_page() -> None:
     html(
         f"""
         <div class="patient-header">
-            <h2>{escape(patient['coordination_id'])}</h2>
+            <h2>{escape(header_title)}</h2>
             <div>
                 {badge(patient['segment'], segment_kind(patient['segment']))}
                 {badge(patient['risk_level'] + ' risk', risk_kind(patient['risk_level']))}
                 {badge(patient['referral_status'], status_kind(patient['referral_status']))}
                 {badge(patient['consent_flags'], status_kind(patient['consent_flags']))}
             </div>
+            <p><strong>{escape(id_line)}</strong></p>
             <p><strong>Identity:</strong> {escape(identity_text)}</p>
             <p><strong>Assigned care manager:</strong> {escape(patient['assigned_coordinator'])}</p>
         </div>
@@ -1659,6 +1678,71 @@ def patient_status_badge(status: str) -> str:
     return badge(status, status_kind(status))
 
 
+def referral_message_interactions(patient: pd.Series, referral: pd.Series, key_prefix: str) -> None:
+    manager = patient["assigned_coordinator"]
+    with st.popover("Message care manager"):
+        st.write(f"To: {manager}, Care Manager")
+        topic = st.selectbox(
+            "Message topic",
+            ["Referral update", "Appointment timing", "Transportation support", "Care team question"],
+            key=f"{key_prefix}-message-topic",
+        )
+        message = st.text_area(
+            "Message",
+            value=f"Hello {manager}, can you please share the latest update about my {referral['service']} referral?",
+            key=f"{key_prefix}-message-text",
+        )
+        reply_method = st.radio("Preferred reply method", ["Portal message", "Phone call", "Email"], horizontal=True, key=f"{key_prefix}-reply")
+        if st.button("Send message", key=f"{key_prefix}-send-message", width="stretch"):
+            st.session_state.updates.append(f"Patient message to {manager}: {topic} | {message} | Reply by {reply_method}")
+            st.success(f"Message sent to {manager}. Typical reply: 1 business day.")
+
+
+def referral_update_interaction(patient: pd.Series, referral: pd.Series, key_prefix: str) -> None:
+    with st.popover("Request update"):
+        st.write(f"Referral: {referral['service']}")
+        st.write(f"Current status: {referral['status']}")
+        request = st.text_area(
+            "What update are you requesting?",
+            value="Please let me know what happens next and when I should expect another update.",
+            key=f"{key_prefix}-update-request",
+        )
+        if st.button("Submit update request", key=f"{key_prefix}-submit-update", width="stretch"):
+            st.session_state.updates.append(f"Referral update request for {referral['referral_id']}: {request}")
+            st.success("Update request sent. Your care manager has been notified.")
+
+
+def referral_detail_interaction(patient: pd.Series, referral: pd.Series, key_prefix: str) -> None:
+    with st.popover("View details"):
+        st.write(f"Referral submitted: {display_date(referral['submitted_date'])}")
+        st.write(f"Current status: {referral['status']}")
+        st.write(f"Responsible team: {referral['owner']}")
+        st.write(f"Expected next step: {referral['next_step']}")
+        st.write(f"Care manager follow-up owner: {patient['assigned_coordinator']}")
+        st.info(plain_status_text(referral["status"]))
+
+
+def referral_next_step_interaction(patient: pd.Series, referral: pd.Series, key_prefix: str) -> None:
+    with st.popover("Next step"):
+        st.write("What happens next")
+        st.write(referral["next_step"])
+        st.write(f"Who is responsible: {referral['owner']}")
+        st.write("What you can do: Keep your contact information available and message your care manager if plans change.")
+        st.write(f"When to expect an update: {patient['assigned_coordinator']} will contact you when the next step is confirmed.")
+
+
+def referral_question_interaction(patient: pd.Series, referral: pd.Series, key_prefix: str) -> None:
+    with st.popover("Ask about this"):
+        question = st.text_area(
+            "Question",
+            value=f"Can you share an update about my {referral['service']} referral?",
+            key=f"{key_prefix}-question",
+        )
+        if st.button("Send referral question", key=f"{key_prefix}-send-question", width="stretch"):
+            st.session_state.updates.append(f"Referral question for {referral['referral_id']}: {question}")
+            st.success(f"Question sent to {patient['assigned_coordinator']}.")
+
+
 def patient_appointments_page(patient: pd.Series, patient_id: str) -> None:
     section_header("My Appointments", "Upcoming visits and check-ins, shown in plain language.")
     appointments = enriched_appointments(patient_id)
@@ -1824,13 +1908,18 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
                     <div>
                         <strong>Questions about this referral?</strong>
                         <p>{escape(patient['assigned_coordinator'])} has been notified and is following up.</p>
-                        <div class="patient-support-actions"><span>Message care manager</span><span>Request update</span></div>
                     </div>
                     <div class="support-icon">R</div>
                 </div>
             </div>
             """
         )
+        if active is not None:
+            action_a, action_b = st.columns(2)
+            with action_a:
+                referral_message_interactions(patient, active, "active-referral")
+            with action_b:
+                referral_update_interaction(patient, active, "active-referral")
 
     st.markdown("### Referral list")
     if referrals.empty:
@@ -1854,16 +1943,18 @@ def patient_referrals_page(patient: pd.Series, patient_id: str) -> None:
                 </div>
                 """
             )
-            a, b = st.columns([0.5, 0.5])
+            a, b, c = st.columns(3)
             with a:
-                with st.popover(f"Next step: {referral['service']}"):
-                    st.write(referral["next_step"])
-                    st.info(plain_status_text(referral["status"]))
+                referral_detail_interaction(patient, referral, f"referral-{referral['referral_id']}")
             with b:
-                with st.popover(f"Ask about: {referral['service']}"):
-                    st.text_area("Question", value=f"Can you share an update about my {referral['service']} referral?", key=f"referral-question-{referral['referral_id']}")
-                    if st.button("Send referral question", key=f"referral-send-{referral['referral_id']}"):
-                        st.success("Mock referral question sent.")
+                referral_next_step_interaction(patient, referral, f"referral-{referral['referral_id']}")
+            with c:
+                referral_question_interaction(patient, referral, f"referral-{referral['referral_id']}")
+            d, e = st.columns(2)
+            with d:
+                referral_message_interactions(patient, referral, f"referral-{referral['referral_id']}")
+            with e:
+                referral_update_interaction(patient, referral, f"referral-{referral['referral_id']}")
 
 
 def patient_contact_page(patient: pd.Series) -> None:
